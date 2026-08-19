@@ -6,7 +6,7 @@ const REPO = "Cat-bot";
 
 export default async function handler(req, res) {
   const signature = req.headers["x-signature-ed25519"];
-  const timestamp = req.headers["x-signature-timestamp"];
+  const timestamp = req.headers["x-signature-timestamp"];x
   const rawBody = JSON.stringify(req.body);
 
   const isValid = verifyKey(rawBody, signature, timestamp, PUBLIC_KEY);
