@@ -1,0 +1,57 @@
+import { discord } from "../lib/market.js";
+
+const catArg = (description) => ({ type: 4, name: "cat", description, required: true, min_value: 1 });
+
+export const COMMANDS = [
+  { name: "fatcat", description: "Get a random cat photo" },
+  { name: "mycats", description: "See your cat collection and your coins" },
+  { name: "cat", description: "Look at a cat from the market", options: [{ type: 4, name: "id", description: "The cat's number, like 12", required: true, min_value: 1 }] },
+  { name: "daily", description: "Collect your daily coins" },
+  { name: "leaderboard", description: "See the top collectors" },
+  {
+    name: "sell",
+    description: "Sell one of your cats",
+    options: [
+      catArg("The number of your cat, like 12"),
+      { type: 4, name: "price", description: "Your asking price in coins. Leave empty to sell to the bank instead.", min_value: 1, max_value: 100000 },
+    ],
+  },
+  { name: "unsell", description: "Take one of your cats off the market", options: [catArg("The number of your cat, like 12")] },
+  { name: "buy", description: "Buy a cat that another player is selling", options: [catArg("The number of the cat, like 12")] },
+  {
+    name: "swap",
+    description: "Offer to swap one of your cats for someone else's",
+    options: [
+      { type: 4, name: "give", description: "The number of YOUR cat", required: true, min_value: 1 },
+      { type: 4, name: "want", description: "The number of THEIR cat", required: true, min_value: 1 },
+    ],
+  },
+];
+
+// Open once in a browser after deploying:  https://cat-bot-commands.vercel.app/api/register?key=YOUR_ADMIN_KEY
+export default async function handler(req, res) {
+  const key = (req.query && req.query.key) || req.headers["x-admin-key"];
+  if (!process.env.ADMIN_KEY || key !== process.env.ADMIN_KEY) {
+    return res.status(401).json({ ok: false, error: "unauthorized" });
+  }
+  try {
+    const app = await discord.get("/oauth2/applications/@me");
+    await discord.put(`/applications/${app.id}/commands`, COMMANDS);
+
+    // Older versions may have registered commands for one server only, which would
+    // show every command twice. Clear those so only the global ones remain.
+    const clearedServers = [];
+    const guilds = (await discord.get("/users/@me/guilds")) || [];
+    for (const g of guilds) {
+      const existing = (await discord.get(`/applications/${app.id}/guilds/${g.id}/commands`)) || [];
+      if (existing.length) {
+        await discord.put(`/applications/${app.id}/guilds/${g.id}/commands`, []);
+        clearedServers.push(g.name || g.id);
+      }
+    }
+    return res.status(200).json({ ok: true, registered: COMMANDS.map((c) => "/" + c.name), clearedOldServerCommands: clearedServers });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ ok: false, error: e.message });
+  }
+}
