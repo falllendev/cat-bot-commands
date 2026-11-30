@@ -7,6 +7,7 @@ export const COMMANDS = [
   { name: "mycats", description: "See your cat collection and your coins" },
   { name: "cat", description: "Look at a cat from the market", options: [{ type: 4, name: "id", description: "The cat's number, like 12", required: true, min_value: 1 }] },
   { name: "daily", description: "Collect your daily coins" },
+  { name: "slots", description: "See your cat slots and buy more room for cats" },
   { name: "leaderboard", description: "See the top collectors" },
   {
     name: "sell",
