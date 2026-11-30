@@ -43,6 +43,27 @@ function options(i) {
 
 const sorry = (user, text) => ({ content: `<@${user.id}> ❌ ${text}`, allowed_mentions: NO_PINGS });
 
+// The /slots screen: how full you are, and a button to buy room (the price is in the button
+// so a price change between looking and clicking is caught instead of charging the wrong amount)
+function slotsView(m, uid) {
+  const S = M.cfg(m);
+  const used = M.ownedBy(m, uid).length;
+  const cap = M.slotCap(m, uid);
+  const bought = m.users[uid]?.extraSlots || 0;
+  const wallet = m.users[uid] ? m.users[uid].coins : S.START_COINS;
+  const cost = M.nextSlotCost(m, uid);
+  const body = {
+    content: `🐾 **Cat slots: ${used}/${cap}** (${S.MAX_OWNED} base${bought ? ` + ${bought} bought` : ""})\n💰 You have **${M.coins(wallet)} coins**.\n` +
+      (cost === null ? "You've unlocked every extra slot!" : `The next slot costs **${M.coins(cost)} coins**.`),
+    allowed_mentions: NO_PINGS,
+    components: [],
+  };
+  if (cost !== null) {
+    body.components = [{ type: 1, components: [{ type: 2, style: 3, label: `Buy a slot (${M.coins(cost)} coins)`, emoji: { name: "➕" }, custom_id: `slot:buy:${cost}` }] }];
+  }
+  return body;
+}
+
 // Turns a rules result into a Discord message
 function reply(user, out, extra = {}) {
   if (!out.ok) return sorry(user, out.message);
@@ -62,17 +83,25 @@ const COMMANDS = {
   async mycats(i, user) {
     const { market: m } = await M.readMarket();
     const mine = M.ownedBy(m, user.id).sort((a, b) => m.photos[a].id - m.photos[b].id);
-    const wallet = m.users[user.id] ? m.users[user.id].coins : M.SETTINGS.START_COINS;
+    const wallet = m.users[user.id] ? m.users[user.id].coins : M.cfg(m).START_COINS;
     if (!mine.length) {
       return { content: `You don't own any cats yet. Watch the market channel and claim one!\n💰 **${M.coins(wallet)} coins**${m.users[user.id] ? "" : " (starting balance, yours when you play)"}. Try \`/daily\` too.` };
     }
+    const cap = M.slotCap(m, user.id);
     const lines = mine.map((f) => {
       const p = m.photos[f];
       const sale = m.forSale[f] ? ` · 🏷️ listed at ${M.coins(m.forSale[f].price)}` : "";
-      return `${M.tierOf(p).emoji} **#${p.id}** ${M.tierOf(p).name} · ${M.coins(p.value)} coins${sale}`;
+      return `${M.tierOf(p).emoji} **#${p.id}** ${M.tierOf(p).name} · ${M.coins(p.value)} coins · +${M.coins(M.incomeOf(m, f))}/h${sale}`;
     });
+    // Discord messages can't pass 2000 characters, so a very big collection is cut short
+    const shown = []; let used = 0;
+    for (const l of lines) { if (used + l.length + 1 > 1400) break; shown.push(l); used += l.length + 1; }
+    const hidden = lines.length - shown.length;
     return {
-      content: `**Your collection (${mine.length}/${M.SETTINGS.MAX_OWNED})**\n${lines.join("\n")}\n\n💰 **${M.coins(wallet)} coins** · 📈 Net worth **${M.coins(M.netWorth(m, user.id))}**`,
+      content: `**Your collection (${mine.length}/${cap})**\n${shown.join("\n")}${hidden ? `\n…and ${hidden} more` : ""}\n\n` +
+        `💰 **${M.coins(wallet)} coins** · 📈 Net worth **${M.coins(M.netWorth(m, user.id))}**\n` +
+        `⏱️ Your cats earn **+${M.coins(M.incomePerHour(m, user.id))} coins every hour**` +
+        (mine.length >= cap ? "\n🐾 You're full! `/slots` buys more room." : ""),
     };
   },
 
@@ -86,9 +115,15 @@ const COMMANDS = {
       `${M.tierOf(p).emoji} **Cat #${p.id}** (${M.tierOf(p).name}) · worth about **${M.coins(p.value)} coins**`,
       owner ? `Owner: <@${owner}>` : "Unclaimed",
     ];
+    lines.push(`⏱️ Earns its owner **+${M.coins(M.incomeOf(m, file))} coins/hour**`);
     if (m.forSale[file]) lines.push(`🏷️ For sale: **${M.coins(m.forSale[file].price)} coins** (\`/buy cat:${p.id}\`)`);
     lines.push(M.photoUrl(file));
     return { content: lines.join("\n"), allowed_mentions: NO_PINGS };
+  },
+
+  async slots(i, user) {
+    const { market: m } = await M.readMarket();
+    return slotsView(m, user.id);
   },
 
   async daily(i, user) {
@@ -138,7 +173,7 @@ const COMMANDS = {
 };
 
 // Only the person who ran these sees the answer
-const PRIVATE_COMMANDS = new Set(["mycats", "daily"]);
+const PRIVATE_COMMANDS = new Set(["mycats", "daily", "slots"]);
 
 async function runCommand(i, handler) {
   const user = who(i);
@@ -170,6 +205,24 @@ async function runClaim(i, user, file) {
         components: [],
         allowed_mentions: NO_PINGS,
       });
+    } else {
+      await tellPrivately(i, `❌ ${out.message}`);
+    }
+  } catch (e) {
+    console.error(e);
+    await tellPrivately(i, `❌ Something went wrong, press the button again. (${e.message})`);
+  }
+}
+
+async function runSlotBuy(i, user, expectedCost) {
+  try {
+    const out = await M.mutate((m) => {
+      const r = M.buySlot(m, user, expectedCost);
+      if (r.ok) r.view = slotsView(m, user.id);
+      return r;
+    }, `Market: ${user.name} buys a cat slot`);
+    if (out.ok) {
+      await M.discord.editOriginal(i.application_id, i.token, { ...out.view, content: `${out.message}\n\n${out.view.content}` });
     } else {
       await tellPrivately(i, `❌ ${out.message}`);
     }
@@ -224,6 +277,10 @@ export default async function handler(req, res) {
     const user = who(interaction);
     if (id.startsWith("claim:")) {
       background(runClaim(interaction, user, id.slice("claim:".length)));
+      return res.json({ type: 6 });
+    }
+    if (id.startsWith("slot:buy:")) {
+      background(runSlotBuy(interaction, user, Number(id.split(":")[2])));
       return res.json({ type: 6 });
     }
     if (id.startsWith("swap:")) {
