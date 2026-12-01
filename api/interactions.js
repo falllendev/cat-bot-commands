@@ -182,11 +182,7 @@ const COMMANDS = {
 
   async leaderboard() {
     const { market: m } = await M.readMarket();
-    const top = M.leaderboard(m, 10);
-    if (!top.length) return { content: "Nobody is playing yet. Claim a cat in the market channel!" };
-    const medals = ["🥇", "🥈", "🥉"];
-    const lines = top.map((t, n) => `${medals[n] || `${n + 1}.`} <@${t.uid}> · **${M.coins(t.worth)}** net worth · ${t.cats} cat${t.cats === 1 ? "" : "s"}`);
-    return { content: `🏆 **Top collectors**\n${lines.join("\n")}`, allowed_mentions: NO_PINGS };
+    return M.boardBody(m);   // the same leaderboard as the leaderboard channel
   },
 
   async sell(i, user, o) {
