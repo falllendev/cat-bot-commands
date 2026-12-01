@@ -266,6 +266,8 @@ async function runClaim(i, user, file) {
       });
       await M.refreshBoardSafe();
     } else {
+      // a leftover Claim button: fix the message so nobody else gets fooled by it
+      if (out.post) { try { await M.discord.editOriginal(i.application_id, i.token, out.post); } catch (e) { console.error("could not fix an old listing:", e); } }
       await tellPrivately(i, `❌ ${out.message}`);
     }
   } catch (e) {
