@@ -94,6 +94,11 @@ export default async function handler(req, res) {
         else { const { market } = await M.readMarket(); out.state = M.adminSnapshot(market, images); }
         break;
       }
+      case "guild": {
+        const r = await M.guildTool(body.op, body.args || {});
+        if (!r.ok) return res.status(400).json({ ok: false, error: r.message });
+        return res.status(200).json(r);
+      }
       default:              return res.status(400).json({ ok: false, error: `Unknown action "${a}"` });
     }
     if (!out.ok) return res.status(400).json({ ok: false, error: out.message });
