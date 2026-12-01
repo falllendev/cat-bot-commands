@@ -86,9 +86,18 @@ export default async function handler(req, res) {
         if (out.ok) { const { market } = await M.readMarket(); out.state = M.adminSnapshot(market, images); }
         break;
       case "announce":      out = await M.announce(body.text); break;
+      case "unjail":        out = await change(images, "unjail a cat", (m) => M.adminUnjail(m, body.num)); break;
+      case "protect":       out = await change(images, "protection", (m) => M.adminProtect(m, body.userId, body.hours)); break;
+      case "board": {
+        out = await M.refreshBoard();
+        if (out.skipped) out = { ok: false, message: "Add LEADERBOARD_CHANNEL_ID in Vercel first (then redeploy)." };
+        else { const { market } = await M.readMarket(); out.state = M.adminSnapshot(market, images); }
+        break;
+      }
       default:              return res.status(400).json({ ok: false, error: `Unknown action "${a}"` });
     }
     if (!out.ok) return res.status(400).json({ ok: false, error: out.message });
+    if (!["board", "announce"].includes(a)) await M.refreshBoardSafe();   // coins or cats may have moved
     return res.status(200).json({ ok: true, message: out.message, state: out.state });
   } catch (e) {
     console.error(e);
