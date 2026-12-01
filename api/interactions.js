@@ -90,7 +90,8 @@ function mycatsView(m, uid, page) {
   const body = {
     content: `**Your collection (${mine.length}/${cap})**${pages > 1 ? ` · page ${page + 1}/${pages}` : ""}\n` +
       `💰 **${M.coins(wallet)} coins** · 📈 Net worth **${M.coins(M.netWorth(m, uid))}**\n` +
-      `⏱️ Your cats earn **+${M.coins(M.incomePerHour(m, uid))} coins every hour**, paid every minute` + guardLine +
+      `⏱️ Your cats earn **+${M.coins(M.incomePerHour(m, uid))} coins every hour**, paid every minute` +
+      (m.users[uid]?.earned ? `\n💸 They've paid you **${M.coins(m.users[uid].earned)} coins** so far` : "") + guardLine +
       (mine.length >= cap ? "\n🐾 You're full! `/slots` buys more room." : ""),
     embeds,
     components: [],
