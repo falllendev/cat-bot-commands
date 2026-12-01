@@ -9,12 +9,15 @@ export const COMMANDS = [
   { name: "daily", description: "Collect your daily coins" },
   { name: "slots", description: "See your cat slots and buy more room for cats" },
   { name: "leaderboard", description: "See the top collectors" },
+  { name: "pet", description: "Pet one of your cats for bonus coins (a few times an hour)", options: [{ type: 4, name: "cat", description: "Which cat (leave empty to pet your best one that's ready)", min_value: 1 }] },
+  { name: "protect", description: "Buy protection so nobody can steal your cats" },
+  { name: "steal", description: "Try to steal a cat from another player (very risky!)", options: [{ type: 6, name: "player", description: "Who to rob", required: true }] },
   {
     name: "sell",
     description: "Sell one of your cats",
     options: [
       catArg("The number of your cat, like 12"),
-      { type: 4, name: "price", description: "Your asking price in coins. Leave empty to sell to the bank instead.", min_value: 1, max_value: 100000 },
+      { type: 4, name: "price", description: "Your asking price in coins. Leave empty to sell to the bank instead.", min_value: 1, max_value: 1000000 },
     ],
   },
   { name: "unsell", description: "Take one of your cats off the market", options: [catArg("The number of your cat, like 12")] },
