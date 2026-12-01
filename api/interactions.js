@@ -64,6 +64,48 @@ function slotsView(m, uid) {
   return body;
 }
 
+// /mycats: a summary, then the cats as picture cards, a few per page with ◀ ▶ buttons
+const MYCATS_PAGE = 5;
+const TIER_COLOR = { Common: 0x9e9e9e, Uncommon: 0x2ecc71, Rare: 0x3498db, Legendary: 0x9b59b6, Golden: 0xf5b700 };
+function mycatsView(m, uid, page) {
+  const S = M.cfg(m);
+  const mine = M.ownedBy(m, uid).filter((f) => m.photos[f]).sort((a, b) => m.photos[a].id - m.photos[b].id);
+  const wallet = m.users[uid] ? m.users[uid].coins : S.START_COINS;
+  const guard = M.protectedLeft(m, uid);
+  const guardLine = guard ? `\n🛡️ Protected from thieves for **${M.waitText(guard)}**` : "";
+  if (!mine.length) {
+    return { content: `You don't own any cats yet. Watch the market channel and claim one!\n💰 **${M.coins(wallet)} coins**${m.users[uid] ? "" : " (starting balance, yours when you play)"}. Try \`/daily\` too.${guardLine}`, embeds: [], components: [], allowed_mentions: NO_PINGS };
+  }
+  const cap = M.slotCap(m, uid);
+  const pages = Math.ceil(mine.length / MYCATS_PAGE);
+  page = Math.min(Math.max(0, Number(page) || 0), pages - 1);
+  const embeds = mine.slice(page * MYCATS_PAGE, (page + 1) * MYCATS_PAGE).map((f) => {
+    const p = m.photos[f];
+    const t = M.tierOf(p);
+    const jail = M.jailLeft(m, f);
+    const bits = [`💰 Worth \`${M.coins(p.value)}\``, jail ? `🔒 In cat jail (${M.waitText(jail)} left)` : `⏱️ Earns \`+${M.coins(M.incomeOf(m, f))}\`/h`];
+    if (m.forSale[f]) bits.push(`🏷️ Listed for \`${M.coins(m.forSale[f].price)}\``);
+    return { title: `${t.emoji} Cat #${p.id} · ${t.name}`, description: bits.join(" · "), color: TIER_COLOR[t.name] ?? 0x9e9e9e, image: { url: M.photoUrl(f) } };
+  });
+  const body = {
+    content: `**Your collection (${mine.length}/${cap})**${pages > 1 ? ` · page ${page + 1}/${pages}` : ""}\n` +
+      `💰 **${M.coins(wallet)} coins** · 📈 Net worth **${M.coins(M.netWorth(m, uid))}**\n` +
+      `⏱️ Your cats earn **+${M.coins(M.incomePerHour(m, uid))} coins every hour**, paid every minute` + guardLine +
+      (mine.length >= cap ? "\n🐾 You're full! `/slots` buys more room." : ""),
+    embeds,
+    components: [],
+    allowed_mentions: NO_PINGS,
+  };
+  if (pages > 1) {
+    body.components = [{ type: 1, components: [
+      { type: 2, style: 2, emoji: { name: "◀️" }, custom_id: `mycats:${uid}:${page - 1}`, disabled: page === 0 },
+      { type: 2, style: 2, label: `${page + 1} / ${pages}`, custom_id: "mycats:page", disabled: true },
+      { type: 2, style: 2, emoji: { name: "▶️" }, custom_id: `mycats:${uid}:${page + 1}`, disabled: page >= pages - 1 },
+    ] }];
+  }
+  return body;
+}
+
 // Turns a rules result into a Discord message
 function reply(user, out, extra = {}) {
   if (!out.ok) return sorry(user, out.message);
@@ -103,34 +145,7 @@ const COMMANDS = {
 
   async mycats(i, user) {
     const { market: m } = await M.readMarket();
-    const mine = M.ownedBy(m, user.id).filter((f) => m.photos[f]).sort((a, b) => m.photos[a].id - m.photos[b].id);
-    const wallet = m.users[user.id] ? m.users[user.id].coins : M.cfg(m).START_COINS;
-    const guard = M.protectedLeft(m, user.id);
-    const guardLine = guard ? `\n🛡️ Protected from thieves for **${M.waitText(guard)}**` : "";
-    if (!mine.length) {
-      return { content: `You don't own any cats yet. Watch the market channel and claim one!\n💰 **${M.coins(wallet)} coins**${m.users[user.id] ? "" : " (starting balance, yours when you play)"}. Try \`/daily\` too.${guardLine}` };
-    }
-    const cap = M.slotCap(m, user.id);
-    const lines = mine.map((f) => {
-      const p = m.photos[f];
-      const jail = M.jailLeft(m, f);
-      const sale = m.forSale[f] ? ` · 🏷️ listed at ${M.coins(m.forSale[f].price)}` : "";
-      const earn = jail ? ` · 🔒 in cat jail (${M.waitText(jail)} left)` : ` · +${M.coins(M.incomeOf(m, f))}/h`;
-      return `${M.tierOf(p).emoji} **#${p.id}** ${M.tierOf(p).name} · ${M.coins(p.value)} coins${earn}${sale}`;
-    });
-    const footer = `💰 **${M.coins(wallet)} coins** · 📈 Net worth **${M.coins(M.netWorth(m, user.id))}**\n` +
-      `⏱️ Your cats earn **+${M.coins(M.incomePerHour(m, user.id))} coins every hour**, paid every minute` + guardLine +
-      (mine.length >= cap ? "\n🐾 You're full! `/slots` buys more room." : "");
-    // Discord messages can't pass 2000 characters, so a big collection is split over several messages
-    const pages = [];
-    let page = `**Your collection (${mine.length}/${cap})**`;
-    for (const l of lines) {
-      if (page.length + l.length + 1 > 1800) { pages.push(page); page = "**…your collection, continued**"; }
-      page += "\n" + l;
-    }
-    if (page.length + footer.length + 2 > 1950) { pages.push(page); page = footer; } else page += "\n\n" + footer;
-    pages.push(page);
-    return { content: pages[0], _more: pages.slice(1).map((content) => ({ content })) };
+    return mycatsView(m, user.id, 0);
   },
 
   async cat(i, user, o) {
@@ -315,6 +330,19 @@ async function runBoardWide(i, user) {
   await M.discord.editOriginal(i.application_id, i.token, body);
 }
 
+async function runMycatsPage(i, page) {
+  const user = who(i);
+  let body;
+  try {
+    const { market } = await M.readMarket();
+    body = mycatsView(market, user.id, page);
+  } catch (e) {
+    console.error(e);
+    return tellPrivately(i, `❌ Something went wrong, press the button again. (${e.message})`);
+  }
+  await M.discord.editOriginal(i.application_id, i.token, body);
+}
+
 async function runSwapAnswer(i, user, swapId, accept) {
   try {
     const out = await M.mutate((m) => M.answerSwap(m, user, swapId, accept), `Market: swap ${accept ? "accepted" : "answered"}`);
@@ -369,6 +397,12 @@ export default async function handler(req, res) {
     }
     if (id.startsWith("protect:buy:")) {
       background(runProtectBuy(interaction, user, Number(id.split(":")[2])));
+      return res.json({ type: 6 });
+    }
+    if (id.startsWith("mycats:")) {
+      const [, owner, page] = id.split(":");
+      if (owner !== user.id) return res.json({ type: 4, data: { content: "These are someone else's cats. Use `/mycats` to see yours!", flags: EPHEMERAL } });
+      background(runMycatsPage(interaction, Number(page)));
       return res.json({ type: 6 });
     }
     if (id === "board:top20") {
