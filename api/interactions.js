@@ -195,11 +195,6 @@ const COMMANDS = {
     return { content: out.message, _changed: true };
   },
 
-  async leaderboard() {
-    const { market: m } = await M.readMarket();
-    return M.boardBody(m);   // the same leaderboard as the leaderboard channel
-  },
-
   async sell(i, user, o) {
     const out = await M.mutate((m) => M.sell(m, user, o.cat, o.price), `Market: ${user.name} sells a cat`);
     return reply(user, out);
