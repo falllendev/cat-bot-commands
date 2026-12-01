@@ -74,7 +74,7 @@ function mycatsView(m, uid, page) {
   const guard = M.protectedLeft(m, uid);
   const guardLine = guard ? `\n🛡️ Protected from thieves for **${M.waitText(guard)}**` : "";
   if (!mine.length) {
-    return { content: `You don't own any cats yet. Watch the market channel and claim one!\n💰 **${M.coins(wallet)} coins**${m.users[uid] ? "" : " (starting balance, yours when you play)"}. Try \`/daily\` too.${guardLine}`, embeds: [], components: [], allowed_mentions: NO_PINGS };
+    return { content: `You don't own any cats yet. Watch the market channel and claim one!\n💰 **${M.coins(wallet)} coins**${m.users[uid] ? "" : " (starting balance, yours when you play)"}. Try \`/daily\` too.${guardLine}${m.users[uid]?.streak ? `\n🔥 ${m.users[uid].streak}-day /daily streak` : ""}`, embeds: [], components: [], allowed_mentions: NO_PINGS };
   }
   const cap = M.slotCap(m, uid);
   const pages = Math.ceil(mine.length / MYCATS_PAGE);
@@ -84,6 +84,9 @@ function mycatsView(m, uid, page) {
     const t = M.tierOf(p);
     const jail = M.jailLeft(m, f);
     const bits = [`💰 Worth \`${M.coins(p.value)}\``, jail ? `🔒 In cat jail (${M.waitText(jail)} left)` : `⏱️ Earns \`+${M.coins(M.incomeOf(m, f))}\`/h`];
+    if (p.beds) bits.push(`🛏️ x${p.beds}`);
+    const treat = M.treatLeft(m, f);
+    if (treat > 0) bits.push(`🐟 treat ${M.waitText(treat)}`);
     if (m.forSale[f]) bits.push(`🏷️ Listed for \`${M.coins(m.forSale[f].price)}\``);
     return { title: `${t.emoji} Cat #${p.id} · ${t.name}`, description: bits.join(" · "), color: TIER_COLOR[t.name] ?? 0x9e9e9e, image: { url: M.photoUrl(f) } };
   });
@@ -92,6 +95,8 @@ function mycatsView(m, uid, page) {
       `💰 **${M.coins(wallet)} coins** · 📈 Net worth **${M.coins(M.netWorth(m, uid))}**\n` +
       `⏱️ Your cats earn **+${M.coins(M.incomePerHour(m, uid))} coins every hour**, paid every minute` +
       (m.users[uid]?.earned ? `\n💸 They've paid you **${M.coins(m.users[uid].earned)} coins** so far` : "") + guardLine +
+      (m.users[uid]?.streak ? `\n🔥 ${m.users[uid].streak}-day /daily streak` : "") +
+      (Object.keys(m.users[uid]?.badges || {}).length ? `\n🏅 ${M.BADGES.filter((b) => m.users[uid].badges[b.id]).map((b) => b.emoji).join("")} (${Object.keys(m.users[uid].badges).length}/${M.BADGES.length}, see \`/badges\`)` : "") +
       (mine.length >= cap ? "\n🐾 You're full! `/slots` buys more room." : ""),
     embeds,
     components: [],
@@ -107,10 +112,18 @@ function mycatsView(m, uid, page) {
   return body;
 }
 
+// After any successful action, hand out badges the player has just earned (saved in the same write)
+const earn = (uid, fn) => (m) => {
+  const r = fn(m);
+  if (r && r.ok && !r.noSave) r.badges = M.checkBadges(m, uid);
+  return r;
+};
+const badgeText = (list) => (list && list.length ? "\n" + list.map((b) => `🏅 **New badge: ${b.emoji} ${b.name}!** ${b.desc} (+${M.coins(b.reward)} coins)`).join("\n") : "");
+
 // Turns a rules result into a Discord message
 function reply(user, out, extra = {}) {
   if (!out.ok) return sorry(user, out.message);
-  return { content: out.message, allowed_mentions: NO_PINGS, _changed: true, ...extra };
+  return { content: out.message + badgeText(out.badges), allowed_mentions: NO_PINGS, _changed: true, ...extra };
 }
 
 // The /protect screen: your protection and a button to buy more (price in the button, like /slots)
@@ -173,13 +186,27 @@ const COMMANDS = {
   },
 
   async daily(i, user) {
-    const out = await M.mutate((m) => M.daily(m, user), `Market: ${user.name} collects daily`);
-    return { content: out.ok ? out.message : `❌ ${out.message}`, _changed: out.ok };
+    const out = await M.mutate(earn(user.id, (m) => M.daily(m, user)), `Market: ${user.name} collects daily`);
+    return { content: out.ok ? out.message + badgeText(out.badges) : `❌ ${out.message}`, _changed: out.ok };
   },
 
   async pet(i, user, o) {
-    const out = await M.mutate((m) => M.pet(m, user, o.cat), `Market: ${user.name} pets a cat`);
-    return { content: out.ok ? out.message : `❌ ${out.message}`, _changed: out.ok };
+    const out = await M.mutate(earn(user.id, (m) => M.pet(m, user, o.cat)), `Market: ${user.name} pets a cat`);
+    return { content: out.ok ? out.message + badgeText(out.badges) : `❌ ${out.message}`, _changed: out.ok };
+  },
+
+  async shop(i, user, o) {
+    if (!o.item) {
+      const { market: m } = await M.readMarket();
+      return { content: M.shopView(m, user.id), allowed_mentions: NO_PINGS };
+    }
+    const out = await M.mutate(earn(user.id, (m) => M.buyItem(m, user, o.item, o.cat)), `Market: ${user.name} shops`);
+    return { content: out.ok ? out.message + badgeText(out.badges) : `❌ ${out.message}`, _changed: out.ok, allowed_mentions: NO_PINGS };
+  },
+
+  async badges(i, user) {
+    const { market: m } = await M.readMarket();
+    return { content: M.badgesView(m, user.id), allowed_mentions: NO_PINGS };
   },
 
   async protect(i, user) {
@@ -190,14 +217,14 @@ const COMMANDS = {
   async steal(i, user, o) {
     const target = i.data.resolved?.users?.[o.player];
     if (target?.bot) return { content: "❌ Bots don't own cats. Pick a player." };
-    const out = await M.mutate((m) => M.steal(m, user, o.player, undefined, o.cat), `Market: ${user.name} attempts a heist`);
+    const out = await M.mutate(earn(user.id, (m) => M.steal(m, user, o.player, undefined, o.cat)), `Market: ${user.name} attempts a heist`);
     if (!out.ok) return { content: `❌ ${out.message}` };
     if (out.publicMessage) await M.postToMarket(out.publicMessage, out.pings);
-    return { content: out.message, _changed: true };
+    return { content: out.message + badgeText(out.badges), _changed: true };
   },
 
   async sell(i, user, o) {
-    const out = await M.mutate((m) => M.sell(m, user, o.cat, o.price), `Market: ${user.name} sells a cat`);
+    const out = await M.mutate(earn(user.id, (m) => M.sell(m, user, o.cat, o.price)), `Market: ${user.name} sells a cat`);
     return reply(user, out);
   },
 
@@ -207,7 +234,7 @@ const COMMANDS = {
   },
 
   async buy(i, user, o) {
-    const out = await M.mutate((m) => M.buy(m, user, o.cat), `Market: ${user.name} buys a cat`);
+    const out = await M.mutate(earn(user.id, (m) => M.buy(m, user, o.cat)), `Market: ${user.name} buys a cat`);
     return reply(user, out);
   },
 
@@ -229,7 +256,7 @@ const COMMANDS = {
 };
 
 // Only the person who ran these sees the answer
-const PRIVATE_COMMANDS = new Set(["mycats", "daily", "slots", "pet", "steal", "protect"]);
+const PRIVATE_COMMANDS = new Set(["mycats", "daily", "slots", "pet", "steal", "protect", "shop", "badges"]);
 
 async function runCommand(i, handler) {
   const user = who(i);
@@ -258,13 +285,14 @@ async function tellPrivately(i, text) {
 
 async function runClaim(i, user, file) {
   try {
-    const out = await M.mutate((m) => M.claim(m, user, file), `Market: ${user.name} claims a cat`);
+    const out = await M.mutate(earn(user.id, (m) => M.claim(m, user, file)), `Market: ${user.name} claims a cat`);
     if (out.ok) {
       await M.discord.editOriginal(i.application_id, i.token, {
         content: `${out.message}\n${M.photoUrl(file)}`,
         components: [],
         allowed_mentions: NO_PINGS,
       });
+      if (out.badges?.length) await tellPrivately(i, badgeText(out.badges).trim());
       await M.refreshBoardSafe();
     } else {
       // a leftover Claim button: fix the message so nobody else gets fooled by it
@@ -281,11 +309,11 @@ async function runSlotBuy(i, user, expectedCost) {
   try {
     const out = await M.mutate((m) => {
       const r = M.buySlot(m, user, expectedCost);
-      if (r.ok) r.view = slotsView(m, user.id);
+      if (r.ok) { r.badges = M.checkBadges(m, user.id); r.view = slotsView(m, user.id); }
       return r;
     }, `Market: ${user.name} buys a cat slot`);
     if (out.ok) {
-      await M.discord.editOriginal(i.application_id, i.token, { ...out.view, content: `${out.message}\n\n${out.view.content}` });
+      await M.discord.editOriginal(i.application_id, i.token, { ...out.view, content: `${out.message}${badgeText(out.badges)}\n\n${out.view.content}` });
       await M.refreshBoardSafe();
     } else {
       await tellPrivately(i, `❌ ${out.message}`);
@@ -300,11 +328,11 @@ async function runProtectBuy(i, user, expectedCost) {
   try {
     const out = await M.mutate((m) => {
       const r = M.buyProtection(m, user, expectedCost);
-      if (r.ok) r.view = protectView(m, user.id);
+      if (r.ok) { r.badges = M.checkBadges(m, user.id); r.view = protectView(m, user.id); }
       return r;
     }, `Market: ${user.name} buys protection`);
     if (out.ok) {
-      await M.discord.editOriginal(i.application_id, i.token, { ...out.view, content: `${out.message}\n\n${out.view.content}` });
+      await M.discord.editOriginal(i.application_id, i.token, { ...out.view, content: `${out.message}${badgeText(out.badges)}\n\n${out.view.content}` });
       await M.refreshBoardSafe();
     } else {
       await tellPrivately(i, `❌ ${out.message}`);
@@ -343,9 +371,9 @@ async function runMycatsPage(i, page) {
 
 async function runSwapAnswer(i, user, swapId, accept) {
   try {
-    const out = await M.mutate((m) => M.answerSwap(m, user, swapId, accept), `Market: swap ${accept ? "accepted" : "answered"}`);
+    const out = await M.mutate(earn(user.id, (m) => M.answerSwap(m, user, swapId, accept)), `Market: swap ${accept ? "accepted" : "answered"}`);
     if (out.ok || out.gone) {
-      await M.discord.editOriginal(i.application_id, i.token, { content: out.message, components: [], allowed_mentions: NO_PINGS });
+      await M.discord.editOriginal(i.application_id, i.token, { content: out.message + badgeText(out.badges), components: [], allowed_mentions: NO_PINGS });
       if (out.ok && accept) await M.refreshBoardSafe();
     } else {
       await tellPrivately(i, `❌ ${out.message}`);
