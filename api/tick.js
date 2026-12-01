@@ -1,14 +1,14 @@
-import { runTick } from "../lib/market.js";
+import { runTick, refreshBoardSafe } from "../lib/market.js";
+import { jobKeyOk } from "../lib/auth.js";
 
-// cron-job.org calls this once an hour:  https://cat-bot-commands.vercel.app/api/tick?key=YOUR_ADMIN_KEY
+// cron-job.org calls this once an hour:  https://cat-bot-commands.vercel.app/api/tick?key=YOUR_TICK_KEY
+// (YOUR_ADMIN_KEY works too, but a separate TICK_KEY means changing the admin key can't break this job)
 export default async function handler(req, res) {
-  const key = (req.query && req.query.key) || req.headers["x-admin-key"];
-  if (!process.env.ADMIN_KEY || key !== process.env.ADMIN_KEY) {
-    return res.status(401).json({ ok: false, error: "unauthorized" });
-  }
+  if (!jobKeyOk(req)) return res.status(401).json({ ok: false, error: "unauthorized" });
   try {
     const summary = await runTick();
-    return res.status(200).json({ ok: true, ...summary });
+    const board = await refreshBoardSafe();
+    return res.status(200).json({ ok: true, ...summary, leaderboard: board.message });
   } catch (e) {
     console.error(e);
     return res.status(500).json({ ok: false, error: e.message });
