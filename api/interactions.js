@@ -189,7 +189,7 @@ const COMMANDS = {
   async steal(i, user, o) {
     const target = i.data.resolved?.users?.[o.player];
     if (target?.bot) return { content: "❌ Bots don't own cats. Pick a player." };
-    const out = await M.mutate((m) => M.steal(m, user, o.player), `Market: ${user.name} attempts a heist`);
+    const out = await M.mutate((m) => M.steal(m, user, o.player, undefined, o.cat), `Market: ${user.name} attempts a heist`);
     if (!out.ok) return { content: `❌ ${out.message}` };
     if (out.publicMessage) await M.postToMarket(out.publicMessage, out.pings);
     return { content: out.message, _changed: true };
