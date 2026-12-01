@@ -137,6 +137,7 @@ function protectView(m, uid) {
     content: `🛡️ **Protection** keeps thieves away from your cats.\n` +
       (left ? `You're protected for another **${M.waitText(left)}**.` : "You're **not protected** right now.") +
       `\n💰 You have **${M.coins(wallet)} coins**. ${S.PROTECT_HOURS}h of protection costs **${M.coins(S.PROTECT_COST)} coins** (stacks up to ${maxH}h).` +
+      (S.STEAL_SHIELD_DAMAGE_HOURS > 0 ? `\n⚠️ Every robbery attempt on you knocks **${S.STEAL_SHIELD_DAMAGE_HOURS}h** off your protection.` : "") +
       `\n_While you're protected you can't steal either._`,
     allowed_mentions: NO_PINGS,
     components: [],
