@@ -10,7 +10,7 @@ export const COMMANDS = [
   { name: "slots", description: "See your cat slots and buy more room for cats" },
   { name: "pet", description: "Pet one of your cats for bonus coins (a few times an hour)", options: [{ type: 4, name: "cat", description: "Which cat (leave empty to pet your best one that's ready)", min_value: 1 }] },
   { name: "protect", description: "Buy protection so nobody can steal your cats" },
-  { name: "steal", description: "Try to steal a cat from another player (very risky!)", options: [{ type: 6, name: "player", description: "Who to rob", required: true }] },
+  { name: "steal", description: "Try to steal a cat from another player (very risky!)", options: [{ type: 6, name: "player", description: "Who to rob", required: true }, { type: 4, name: "cat", description: "Which of their cats to go for (cats that earn more are harder to steal)", min_value: 1 }] },
   {
     name: "sell",
     description: "Sell one of your cats",
