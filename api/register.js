@@ -50,6 +50,11 @@ export const COMMANDS = [
 
 // Open once in a browser after deploying:  https://cat-bot-commands.vercel.app/api/register?key=YOUR_ADMIN_KEY
 export default async function handler(req, res) {
+  // The dashboard can call this too, sending the key in a header (never in the address)
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "x-admin-key");
+  if (req.method === "OPTIONS") return res.status(204).send("");
   const key = (req.query && req.query.key) || req.headers["x-admin-key"];
   if (!process.env.ADMIN_KEY || key !== process.env.ADMIN_KEY) {
     return res.status(401).json({ ok: false, error: "unauthorized" });
