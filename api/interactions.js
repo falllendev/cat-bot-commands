@@ -88,7 +88,7 @@ function mycatsView(m, uid, page) {
     const treat = M.treatLeft(m, f);
     if (treat > 0) bits.push(`🐟 treat ${M.waitText(treat)}`);
     if (m.forSale[f]) bits.push(`🏷️ Listed for \`${M.coins(m.forSale[f].price)}\``);
-    return { title: `${t.emoji} Cat #${p.id} · ${t.name}`, description: bits.join(" · "), color: TIER_COLOR[t.name] ?? 0x9e9e9e, image: { url: M.photoUrl(f) } };
+    return { title: `${t.emoji} Cat #${p.id} · ${t.name}${p.edition > 1 ? ` · Edition ${p.edition}` : ""}`, description: bits.join(" · "), color: TIER_COLOR[t.name] ?? 0x9e9e9e, image: { url: M.photoUrl(f) } };
   });
   const body = {
     content: `**Your collection (${mine.length}/${cap})**${pages > 1 ? ` · page ${page + 1}/${pages}` : ""}\n` +
@@ -173,6 +173,7 @@ const COMMANDS = {
       `${M.tierOf(p).emoji} **Cat #${p.id}** (${M.tierOf(p).name}) · worth about **${M.coins(p.value)} coins**`,
       owner ? `Owner: <@${owner}>` : "Unclaimed",
     ];
+    if (p.edition > 1) { const orig = m.photos[M.baseFile(file)]; lines.push(`📄 Edition ${p.edition} of this photo${orig ? ` (the original is Cat #${orig.id})` : ""}`); }
     const jail = M.jailLeft(m, file);
     if (jail) lines.push(`🔒 In cat jail for another **${M.waitText(jail)}** (no income until it's out)`);
     else lines.push(`⏱️ Earns its owner **+${M.coins(M.incomeOf(m, file))} coins/hour** (paid every minute)`);
