@@ -36,11 +36,14 @@ export const COMMANDS = [
   { name: "unsell", description: "Take one of your cats off the market", options: [catArg("The number of your cat, like 12")] },
   { name: "buy", description: "Buy a cat that another player is selling", options: [catArg("The number of the cat, like 12")] },
   {
-    name: "swap",
-    description: "Offer to swap one of your cats for someone else's",
+    name: "trade",
+    description: "Offer someone a trade: cats, coins or both. They get Accept/Decline buttons.",
     options: [
-      { type: 4, name: "give", description: "The number of YOUR cat", required: true, min_value: 1 },
-      { type: 4, name: "want", description: "The number of THEIR cat", required: true, min_value: 1 },
+      { type: 6, name: "player", description: "Who to trade with (not needed if you pick their cat in want)" },
+      { type: 4, name: "give", description: "The number of YOUR cat to give", min_value: 1 },
+      { type: 4, name: "want", description: "The number of THEIR cat you want", min_value: 1 },
+      { type: 4, name: "coins", description: "Coins you add to the deal", min_value: 1, max_value: 1000000 },
+      { type: 4, name: "ask", description: "Coins you want from them", min_value: 1, max_value: 1000000 },
     ],
   },
 ];
