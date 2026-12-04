@@ -88,7 +88,7 @@ function mycatsView(m, uid, page) {
     const treat = M.treatLeft(m, f);
     if (treat > 0) bits.push(`🐟 treat ${M.waitText(treat)}`);
     if (m.forSale[f]) bits.push(`🏷️ Listed for \`${M.coins(m.forSale[f].price)}\``);
-    return { title: `${t.emoji} Cat #${p.id} · ${t.name}${p.edition > 1 ? ` · Edition ${p.edition}` : ""}`, description: bits.join(" · "), color: TIER_COLOR[t.name] ?? 0x9e9e9e, image: { url: M.photoUrl(f) } };
+    return { title: `${t.emoji} Cat #${p.id} · ${t.name}${p.edition > 1 ? ` · Edition ${p.edition}` : ""}${p.holiday ? ` · 🎄 Holiday ${p.holiday}` : ""}`, description: bits.join(" · "), color: TIER_COLOR[t.name] ?? 0x9e9e9e, image: { url: M.photoUrl(f) } };
   });
   const body = {
     content: `**Your collection (${mine.length}/${cap})**${pages > 1 ? ` · page ${page + 1}/${pages}` : ""}\n` +
@@ -174,6 +174,7 @@ const COMMANDS = {
       owner ? `Owner: <@${owner}>` : "Unclaimed",
     ];
     if (p.edition > 1) { const orig = m.photos[M.baseFile(file)]; lines.push(`📄 Edition ${p.edition} of this photo${orig ? ` (the original is Cat #${orig.id})` : ""}`); }
+    if (p.holiday) lines.push(`🎄 Holiday cat from the ${p.holiday} December event`);
     const jail = M.jailLeft(m, file);
     if (jail) lines.push(`🔒 In cat jail for another **${M.waitText(jail)}** (no income until it's out)`);
     else lines.push(`⏱️ Earns its owner **+${M.coins(M.incomeOf(m, file))} coins/hour** (paid every minute)`);
@@ -240,22 +241,36 @@ const COMMANDS = {
     return reply(user, out);
   },
 
+  // (no longer in the command list, /trade replaced it; kept so an old cached /swap still works)
   async swap(i, user, o) {
     const out = await M.mutate((m) => M.proposeSwap(m, user, o.give, o.want), `Market: ${user.name} offers a swap`);
     if (!out.ok) return sorry(user, out.message);
-    return {
-      content: out.message,
-      allowed_mentions: { users: [out.to] },
-      components: [{
-        type: 1,
-        components: [
-          { type: 2, style: 3, label: "Accept", emoji: { name: "✅" }, custom_id: `swap:accept:${out.swapId}` },
-          { type: 2, style: 4, label: "Decline", emoji: { name: "✖️" }, custom_id: `swap:decline:${out.swapId}` },
-        ],
-      }],
-    };
+    return offerBody(out);
+  },
+
+  async trade(i, user, o) {
+    const target = o.player ? i.data.resolved?.users?.[o.player] : null;
+    if (target?.bot) return sorry(user, "Bots don't trade cats. Pick a player.");
+    const out = await M.mutate((m) => M.proposeTrade(m, user, { to: o.player, give: o.give, want: o.want, coins: o.coins, ask: o.ask }), `Market: ${user.name} offers a trade`);
+    if (!out.ok) return sorry(user, out.message);
+    return offerBody(out);
   },
 };
+
+// The offer message with Accept / Decline buttons (the person who offered can press Decline to cancel)
+function offerBody(out) {
+  return {
+    content: out.message,
+    allowed_mentions: { users: [out.to] },
+    components: [{
+      type: 1,
+      components: [
+        { type: 2, style: 3, label: "Accept", emoji: { name: "✅" }, custom_id: `swap:accept:${out.swapId}` },
+        { type: 2, style: 4, label: "Decline", emoji: { name: "✖️" }, custom_id: `swap:decline:${out.swapId}` },
+      ],
+    }],
+  };
+}
 
 // Only the person who ran these sees the answer
 const PRIVATE_COMMANDS = new Set(["mycats", "daily", "slots", "pet", "steal", "protect", "shop", "badges"]);
