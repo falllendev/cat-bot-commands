@@ -26,7 +26,8 @@ function getRawBody(req) {
 // background (waitUntil keeps Vercel running after the reply is sent).
 export const _pending = new Set();
 function background(promise) {
-  const p = promise.catch((e) => console.error("background error:", e));
+  // after anything a brand-new player did, hand them their starter cat straight away
+  const p = promise.then(async () => { if (M.takeNewPlayerFlag()) await M.deliverStartersSafe(); }).catch((e) => console.error("background error:", e));
   _pending.add(p);
   p.finally(() => _pending.delete(p));
   try { waitUntil(p); } catch (e) { /* not running on Vercel (tests): the promise just runs */ }
@@ -67,12 +68,15 @@ function slotsView(m, uid) {
 // /mycats: a summary, then the cats as picture cards, a few per page with ◀ ▶ buttons
 const MYCATS_PAGE = 5;
 const TIER_COLOR = { Common: 0x9e9e9e, Uncommon: 0x2ecc71, Rare: 0x3498db, Legendary: 0x9b59b6, Golden: 0xf5b700 };
-function mycatsView(m, uid, page) {
+function mycatsView(m, uid, page, viewer = uid) {
   const S = M.cfg(m);
+  const own = viewer === uid;
+  const whose = own ? "Your" : `<@${uid}>'s`;
   const mine = M.ownedBy(m, uid).filter((f) => m.photos[f]).sort((a, b) => m.photos[a].id - m.photos[b].id);
   const wallet = m.users[uid] ? m.users[uid].coins : S.START_COINS;
   const guard = M.protectedLeft(m, uid);
   const guardLine = guard ? `\n🛡️ Protected from thieves for **${M.waitText(guard)}**` : "";
+  if (!mine.length && !own) return { content: `<@${uid}> doesn't own any cats yet.`, embeds: [], components: [], allowed_mentions: NO_PINGS };
   if (!mine.length) {
     return { content: `You don't own any cats yet. Watch the market channel and claim one!\n💰 **${M.coins(wallet)} coins**${m.users[uid] ? "" : " (starting balance, yours when you play)"}. Try \`/daily\` too.${guardLine}${m.users[uid]?.streak ? `\n🔥 ${m.users[uid].streak}-day /daily streak` : ""}`, embeds: [], components: [], allowed_mentions: NO_PINGS };
   }
@@ -91,22 +95,23 @@ function mycatsView(m, uid, page) {
     return { title: `${t.emoji} Cat #${p.id} · ${t.name}${p.edition > 1 ? ` · Edition ${p.edition}` : ""}${p.holiday ? ` · 🎄 Holiday ${p.holiday}` : ""}`, description: bits.join(" · "), color: TIER_COLOR[t.name] ?? 0x9e9e9e, image: { url: M.photoUrl(f) } };
   });
   const body = {
-    content: `**Your collection (${mine.length}/${cap})**${pages > 1 ? ` · page ${page + 1}/${pages}` : ""}\n` +
+    content: `**${whose} collection (${mine.length}/${cap})**${pages > 1 ? ` · page ${page + 1}/${pages}` : ""}\n` +
       `💰 **${M.coins(wallet)} coins** · 📈 Net worth **${M.coins(M.netWorth(m, uid))}**\n` +
-      `⏱️ Your cats earn **+${M.coins(M.incomePerHour(m, uid))} coins every hour**, paid every minute` +
-      (m.users[uid]?.earned ? `\n💸 They've paid you **${M.coins(m.users[uid].earned)} coins** so far` : "") + guardLine +
+      `⏱️ ${own ? "Your" : "Their"} cats earn **+${M.coins(M.incomePerHour(m, uid))} coins every hour**, paid every minute` +
+      (m.users[uid]?.earned ? `\n💸 They've paid ${own ? "you" : "them"} **${M.coins(m.users[uid].earned)} coins** so far` : "") + guardLine +
+      (m.hall?.[uid]?.trophies?.length ? `\n🏆 ${m.hall[uid].trophies.map((t) => `Season ${t.season} ${["🥇", "🥈", "🥉"][t.place - 1] || "#" + t.place}`).join(" · ")}` : "") +
       (m.users[uid]?.streak ? `\n🔥 ${m.users[uid].streak}-day /daily streak` : "") +
       (Object.keys(m.users[uid]?.badges || {}).length ? `\n🏅 ${M.BADGES.filter((b) => m.users[uid].badges[b.id]).map((b) => b.emoji).join("")} (${Object.keys(m.users[uid].badges).length}/${M.BADGES.length}, see \`/badges\`)` : "") +
-      (mine.length >= cap ? "\n🐾 You're full! `/slots` buys more room." : ""),
+      (own && mine.length >= cap ? "\n🐾 You're full! `/slots` buys more room." : ""),
     embeds,
     components: [],
     allowed_mentions: NO_PINGS,
   };
   if (pages > 1) {
     body.components = [{ type: 1, components: [
-      { type: 2, style: 2, emoji: { name: "◀️" }, custom_id: `mycats:${uid}:${page - 1}`, disabled: page === 0 },
+      { type: 2, style: 2, emoji: { name: "◀️" }, custom_id: `mycats:${uid}:${page - 1}${own ? "" : ":" + viewer}`, disabled: page === 0 },
       { type: 2, style: 2, label: `${page + 1} / ${pages}`, custom_id: "mycats:page", disabled: true },
-      { type: 2, style: 2, emoji: { name: "▶️" }, custom_id: `mycats:${uid}:${page + 1}`, disabled: page >= pages - 1 },
+      { type: 2, style: 2, emoji: { name: "▶️" }, custom_id: `mycats:${uid}:${page + 1}${own ? "" : ":" + viewer}`, disabled: page >= pages - 1 },
     ] }];
   }
   return body;
@@ -158,9 +163,14 @@ const COMMANDS = {
     return { content: M.photoUrl(images[Math.floor(Math.random() * images.length)]) };
   },
 
-  async mycats(i, user) {
+  async mycats(i, user, o) {
     const { market: m } = await M.readMarket();
-    return mycatsView(m, user.id, 0);
+    return mycatsView(m, o.player || user.id, 0, user.id);
+  },
+
+  async roles(i, user) {
+    const { market: m } = await M.readMarket();
+    return M.rolesView(m, user.id, i.member?.roles || []);
   },
 
   async cat(i, user, o) {
@@ -279,7 +289,7 @@ function offerBody(out) {
 }
 
 // Only the person who ran these sees the answer
-const PRIVATE_COMMANDS = new Set(["mycats", "daily", "slots", "pet", "steal", "protect", "shop", "badges", "invite"]);
+const PRIVATE_COMMANDS = new Set(["mycats", "daily", "slots", "pet", "steal", "protect", "shop", "badges", "invite", "roles"]);
 
 async function runCommand(i, handler) {
   const user = who(i);
@@ -379,17 +389,36 @@ async function runBoardWide(i, user) {
   await M.discord.editOriginal(i.application_id, i.token, body);
 }
 
-async function runMycatsPage(i, page) {
+async function runMycatsPage(i, owner, page) {
   const user = who(i);
   let body;
   try {
     const { market } = await M.readMarket();
-    body = mycatsView(market, user.id, page);
+    body = mycatsView(market, owner, page, user.id);
   } catch (e) {
     console.error(e);
     return tellPrivately(i, `❌ Something went wrong, press the button again. (${e.message})`);
   }
   await M.discord.editOriginal(i.application_id, i.token, body);
+}
+
+// 👑 Buy button under /roles: pay, get the role in Discord (refunded if Discord says no), show it off
+async function runRoleBuy(i, user, roleId) {
+  try {
+    const have = i.member?.roles || [];
+    const out = await M.mutate(earn(user.id, (m) => M.buyRole(m, user, roleId, have)), `Market: ${user.name} buys a role`);
+    if (!out.ok) return tellPrivately(i, `❌ ${out.message}`);
+    const given = await M.giveShopRole(user, out);
+    if (!given) return tellPrivately(i, "❌ Discord wouldn't give you that role, so your coins were refunded. Tell an admin!");
+    const { market } = await M.readMarket();
+    await M.discord.editOriginal(i.application_id, i.token, M.rolesView(market, user.id, [...have, roleId]));
+    await tellPrivately(i, `✅ You now have the **${out.role.name}** role!${badgeText(out.badges)}`);
+    await M.postToMarket(out.message);
+    await M.refreshBoardSafe();
+  } catch (e) {
+    console.error(e);
+    await tellPrivately(i, `❌ Something went wrong, press the button again. (${e.message})`);
+  }
 }
 
 async function runSwapAnswer(i, user, swapId, accept) {
@@ -449,9 +478,13 @@ export default async function handler(req, res) {
       return res.json({ type: 6 });
     }
     if (id.startsWith("mycats:")) {
-      const [, owner, page] = id.split(":");
-      if (owner !== user.id) return res.json({ type: 4, data: { content: "These are someone else's cats. Use `/mycats` to see yours!", flags: EPHEMERAL } });
-      background(runMycatsPage(interaction, Number(page)));
+      const [, owner, page, viewer = owner] = id.split(":");   // whose cats, which page, who opened the list
+      if (viewer !== user.id) return res.json({ type: 4, data: { content: "These are someone else's cats. Use `/mycats` to see yours!", flags: EPHEMERAL } });
+      background(runMycatsPage(interaction, owner, Number(page)));
+      return res.json({ type: 6 });
+    }
+    if (id.startsWith("role:buy:")) {
+      background(runRoleBuy(interaction, user, id.slice("role:buy:".length)));
       return res.json({ type: 6 });
     }
     if (id === "board:top20") {
