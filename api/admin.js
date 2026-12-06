@@ -94,6 +94,16 @@ export default async function handler(req, res) {
         else { const { market } = await M.readMarket(); out.state = M.adminSnapshot(market, images); }
         break;
       }
+      case "endSeason":
+        out = await M.endSeason({ confirm: body.confirm, trophyName: body.trophyName, nextEndsAt: body.nextEndsAt, topN: body.topN ?? 3 });
+        if (out.ok) { const { market } = await M.readMarket(); out.state = M.adminSnapshot(market, images); }
+        break;
+      case "addShopRole":
+        out = await M.adminAddShopRole({ name: body.name, price: body.price, color: body.color, hoist: body.hoist });
+        if (out.ok) { const { market } = await M.readMarket(); out.state = M.adminSnapshot(market, images); }
+        break;
+      case "shopRolePrice": out = await change(images, "role price", (m) => M.adminShopRolePrice(m, body.roleId, body.price)); break;
+      case "removeShopRole": out = await change(images, "remove a shop role", (m) => M.adminRemoveShopRole(m, body.roleId)); break;
       case "guild": {
         const r = await M.guildTool(body.op, body.args || {});
         if (!r.ok) return res.status(400).json({ ok: false, error: r.message });
