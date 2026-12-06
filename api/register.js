@@ -24,6 +24,7 @@ export const COMMANDS = [
     ],
   },
   { name: "badges", description: "See your badges and your /daily streak" },
+  { name: "invite", description: "Get your own invite link: every friend who joins drops a cat and earns you a big reward" },
   { name: "steal", description: "Try to steal a cat from another player (very risky!)", options: [{ type: 6, name: "player", description: "Who to rob", required: true }, { type: 4, name: "cat", description: "Which of their cats to go for (cats that earn more are harder to steal)", min_value: 1 }] },
   {
     name: "sell",
