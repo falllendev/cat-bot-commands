@@ -248,6 +248,12 @@ const COMMANDS = {
     return offerBody(out);
   },
 
+  async invite(i, user) {
+    const out = await M.myInvite(user);
+    if (!out.ok) return sorry(user, out.message);
+    return { content: out.message };
+  },
+
   async trade(i, user, o) {
     const target = o.player ? i.data.resolved?.users?.[o.player] : null;
     if (target?.bot) return sorry(user, "Bots don't trade cats. Pick a player.");
@@ -273,7 +279,7 @@ function offerBody(out) {
 }
 
 // Only the person who ran these sees the answer
-const PRIVATE_COMMANDS = new Set(["mycats", "daily", "slots", "pet", "steal", "protect", "shop", "badges"]);
+const PRIVATE_COMMANDS = new Set(["mycats", "daily", "slots", "pet", "steal", "protect", "shop", "badges", "invite"]);
 
 async function runCommand(i, handler) {
   const user = who(i);
