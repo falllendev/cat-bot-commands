@@ -4,7 +4,7 @@ const catArg = (description) => ({ type: 4, name: "cat", description, required: 
 
 export const COMMANDS = [
   { name: "fatcat", description: "Get a random cat photo" },
-  { name: "mycats", description: "See your cat collection and your coins" },
+  { name: "mycats", description: "See your cat collection and your coins (or someone else's)", options: [{ type: 6, name: "player", description: "Whose cats to look at (leave empty for yours)" }] },
   { name: "cat", description: "Look at a cat from the market", options: [{ type: 4, name: "id", description: "The cat's number, like 12", required: true, min_value: 1 }] },
   { name: "daily", description: "Collect your daily coins" },
   { name: "slots", description: "See your cat slots and buy more room for cats" },
@@ -24,6 +24,7 @@ export const COMMANDS = [
     ],
   },
   { name: "badges", description: "See your badges and your /daily streak" },
+  { name: "roles", description: "The role shop: buy a role that shows next to your name" },
   { name: "invite", description: "Get your own invite link: every friend who joins drops a cat and earns you a big reward" },
   { name: "steal", description: "Try to steal a cat from another player (very risky!)", options: [{ type: 6, name: "player", description: "Who to rob", required: true }, { type: 4, name: "cat", description: "Which of their cats to go for (cats that earn more are harder to steal)", min_value: 1 }] },
   {
