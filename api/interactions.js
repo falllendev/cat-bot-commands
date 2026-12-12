@@ -213,7 +213,7 @@ const COMMANDS = {
       const { market: m } = await M.readMarket();
       return { content: M.shopView(m, user.id), allowed_mentions: NO_PINGS };
     }
-    const out = await M.mutate(earn(user.id, (m) => M.buyItem(m, user, o.item, o.cat)), `Market: ${user.name} shops`);
+    const out = await M.mutate(earn(user.id, (m) => M.buyItem(m, user, o.item, o.cat, o.amount)), `Market: ${user.name} shops`);
     return { content: out.ok ? out.message + badgeText(out.badges) : `❌ ${out.message}`, _changed: out.ok, allowed_mentions: NO_PINGS };
   },
 

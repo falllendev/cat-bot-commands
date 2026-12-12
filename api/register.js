@@ -15,12 +15,13 @@ export const COMMANDS = [
     description: "The cat shop: treats, yarn, catnip and cozy beds",
     options: [
       { type: 3, name: "item", description: "What to buy (leave empty to see prices)", choices: [
-        { name: "🐟 Fish Treat (one cat earns double for 2h)", value: "treat" },
-        { name: "🧶 Yarn Ball (all your cats +50% for 2h)", value: "yarn" },
+        { name: "🐟 Fish Treat (one cat earns double for 2h, stacks)", value: "treat" },
+        { name: "🧶 Yarn Ball (all your cats +50% for 2h, stacks)", value: "yarn" },
         { name: "🌿 Catnip (next 3 pets pay triple)", value: "catnip" },
         { name: "🛏️ Cozy Bed (one cat +10% forever)", value: "bed" },
       ] },
       { type: 4, name: "cat", description: "Which cat (for Fish Treat and Cozy Bed)", min_value: 1 },
+      { type: 4, name: "amount", description: "How many to buy at once (Fish Treats and Yarn Balls stack for longer)", min_value: 1, max_value: 36 },
     ],
   },
   { name: "badges", description: "See your badges and your /daily streak" },
