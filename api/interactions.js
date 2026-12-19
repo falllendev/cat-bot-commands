@@ -455,7 +455,7 @@ async function runRoleBuy(i, user, roleId) {
     const { market } = await M.readMarket();
     await M.discord.editOriginal(i.application_id, i.token, M.rolesView(market, user.id, [...have, roleId]));
     await tellPrivately(i, `✅ You now have the **${out.role.name}** role!${badgeText(out.badges)}`);
-    await M.postToMarket(out.message);
+    if (M.cfg(market).ROLE_ANNOUNCE === 1) await M.postToMarket(out.message);   // off by default: it flooded the channel
     await M.refreshBoardSafe();
   } catch (e) {
     console.error(e);
