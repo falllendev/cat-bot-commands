@@ -32,6 +32,7 @@ export const COMMANDS = [
       { name: "🟢 Uncommons → 🔵 Rare", value: "Uncommon" },
       { name: "🔵 Rares → 🟣 Legendary", value: "Rare" },
       { name: "🟣 Legendaries → ✨ Golden", value: "Legendary" },
+      { name: "✨ Goldens → 💎 Ultra", value: "Golden" },
     ] }],
   },
   { name: "roles", description: "The role shop: buy a role that shows next to your name" },
