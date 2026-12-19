@@ -168,6 +168,21 @@ const COMMANDS = {
     return mycatsView(m, o.player || user.id, 0, user.id);
   },
 
+  async fuse(i, user, o) {
+    const { market: m } = await M.readMarket();
+    const plan = M.fusePlan(m, user.id, o.tier);
+    if (!plan.ok) return { content: `❌ ${plan.message}\n\n${fuseHelp(m)}` };
+    const to = plan.step.to;
+    const ids = plan.cats.map((f) => m.photos[f].id);
+    return {
+      content: `🔀 **Fuse ${plan.cats.length} ${o.tier} cats into 1 ${to}?**\n` +
+        plan.cats.map((f) => `${M.label(m, f)} · worth ${M.coins(m.photos[f].value)}`).join("\n") +
+        `\n\nThe best one (Cat #${m.photos[plan.cats.slice().sort((a, b) => m.photos[b].value - m.photos[a].value)[0]].id}) becomes ${M.aOrAn(to)} **${to}** with a fresh value, and the other ${plan.cats.length - 1} go back to the market, freeing **${plan.cats.length - 1} slot${plan.cats.length === 2 ? "" : "s"}**. (Your cheapest ones are picked; cats in jail, up for sale or with cozy beds are left out.)`,
+      components: [{ type: 1, components: [{ type: 2, style: 3, label: `Fuse into ${M.aOrAn(to)} ${to}`, emoji: { name: "🔀" }, custom_id: `fuse:${o.tier}:${ids.join(",")}` }] }],
+      allowed_mentions: NO_PINGS,
+    };
+  },
+
   async roles(i, user) {
     const { market: m } = await M.readMarket();
     return M.rolesView(m, user.id, i.member?.roles || []);
@@ -179,6 +194,7 @@ const COMMANDS = {
     if (!file) return sorry(user, `There's no Cat #${o.id} yet.`);
     const p = m.photos[file];
     const owner = m.ownership[file];
+    if (M.isMystery(m, file)) return { content: `❓ **Cat #${p.id}** is the current mystery cat. Nobody knows its rarity yet, not even the bot: it's rolled the moment someone claims it!\n${M.photoUrl(file)}`, allowed_mentions: NO_PINGS };
     const lines = [
       `${M.tierOf(p).emoji} **Cat #${p.id}** (${M.tierOf(p).name}) · worth about **${M.coins(p.value)} coins**`,
       owner ? `Owner: <@${owner}>` : "Unclaimed",
@@ -289,7 +305,7 @@ function offerBody(out) {
 }
 
 // Only the person who ran these sees the answer
-const PRIVATE_COMMANDS = new Set(["mycats", "daily", "slots", "pet", "steal", "protect", "shop", "badges", "invite", "roles"]);
+const PRIVATE_COMMANDS = new Set(["mycats", "daily", "slots", "pet", "steal", "protect", "shop", "badges", "invite", "roles", "fuse"]);
 
 async function runCommand(i, handler) {
   const user = who(i);
@@ -402,6 +418,27 @@ async function runMycatsPage(i, owner, page) {
   await M.discord.editOriginal(i.application_id, i.token, body);
 }
 
+// What /fuse can do, with the current numbers from the admin panel
+function fuseHelp(m) {
+  const S = M.cfg(m);
+  const rows = [["Common", "Uncommon", S.FUSE_COMMON], ["Uncommon", "Rare", S.FUSE_UNCOMMON], ["Rare", "Legendary", S.FUSE_RARE], ["Legendary", "Golden", S.FUSE_LEGENDARY]];
+  return "**Recipes:** " + rows.filter((r) => r[2] > 0).map(([a, b, n]) => `${n} ${a} → 1 ${b}`).join(" · ");
+}
+
+// 🔀 The Fuse button under /fuse: do it, show the result privately and to the market
+async function runFuse(i, user, tier, ids) {
+  try {
+    const out = await M.mutate(earn(user.id, (m) => M.fuse(m, user, tier, ids)), `Market: ${user.name} fuses cats`);
+    if (!out.ok) return tellPrivately(i, `❌ ${out.message}`);
+    await M.discord.editOriginal(i.application_id, i.token, { content: `${out.message}\nYou freed **${out.freed} slot${out.freed === 1 ? "" : "s"}**.${badgeText(out.badges)}\n${M.photoUrl(out.keep)}`, components: [], allowed_mentions: NO_PINGS });
+    await M.postToMarket(out.message);
+    await M.refreshBoardSafe();
+  } catch (e) {
+    console.error(e);
+    await tellPrivately(i, `❌ Something went wrong, run \`/fuse\` again. (${e.message})`);
+  }
+}
+
 // 👑 Buy button under /roles: pay, get the role in Discord (refunded if Discord says no), show it off
 async function runRoleBuy(i, user, roleId) {
   try {
@@ -481,6 +518,11 @@ export default async function handler(req, res) {
       const [, owner, page, viewer = owner] = id.split(":");   // whose cats, which page, who opened the list
       if (viewer !== user.id) return res.json({ type: 4, data: { content: "These are someone else's cats. Use `/mycats` to see yours!", flags: EPHEMERAL } });
       background(runMycatsPage(interaction, owner, Number(page)));
+      return res.json({ type: 6 });
+    }
+    if (id.startsWith("fuse:")) {
+      const [, tier, ids] = id.split(":");
+      background(runFuse(interaction, user, tier, ids));
       return res.json({ type: 6 });
     }
     if (id.startsWith("role:buy:")) {
