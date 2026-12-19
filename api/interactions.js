@@ -209,6 +209,11 @@ const COMMANDS = {
     return { content: lines.join("\n"), allowed_mentions: NO_PINGS };
   },
 
+  async bank(i, user) {
+    const { market: m } = await M.readMarket();
+    return M.bankView(m, user.id);
+  },
+
   async slots(i, user) {
     const { market: m } = await M.readMarket();
     return slotsView(m, user.id);
@@ -305,7 +310,7 @@ function offerBody(out) {
 }
 
 // Only the person who ran these sees the answer
-const PRIVATE_COMMANDS = new Set(["mycats", "daily", "slots", "pet", "steal", "protect", "shop", "badges", "invite", "roles", "fuse"]);
+const PRIVATE_COMMANDS = new Set(["mycats", "daily", "slots", "pet", "steal", "protect", "shop", "badges", "invite", "roles", "fuse", "bank"]);
 
 async function runCommand(i, handler) {
   const user = who(i);
@@ -458,6 +463,36 @@ async function runRoleBuy(i, user, roleId) {
   }
 }
 
+// 🏦 The /bank screen's buttons and menu: everything happens on that one private message
+async function runBank(i, user, id) {
+  try {
+    const [, action, arg] = id.split(":");
+    let body;
+    if (action === "back" || action === "sell" || action === "pick") {
+      const { market } = await M.readMarket();
+      body = action === "back" ? M.bankView(market, user.id) : action === "sell" ? M.bankSellMenu(market, user.id) : M.bankConfirm(market, user.id, Number(i.data.values?.[0]));
+    } else if (action === "sellok") {
+      const out = await M.mutate(earn(user.id, (m) => M.sell(m, user, Number(arg))), `Market: ${user.name} sells a cat to the bank`);
+      if (!out.ok) return tellPrivately(i, `❌ ${out.message}`);
+      const { market } = await M.readMarket();
+      const v = M.bankView(market, user.id);
+      body = { ...v, content: `${out.message}${badgeText(out.badges)}\n\n${v.content}` };
+      await M.refreshBoardSafe();
+    } else if (action === "buy") {
+      const out = await M.mutate(earn(user.id, (m) => M.buyRandom(m, user, Number(arg))), `Market: ${user.name} buys a random cat`);
+      if (!out.ok) return tellPrivately(i, `❌ ${out.message}`);
+      const { market } = await M.readMarket();
+      const v = M.bankView(market, user.id);
+      body = { ...v, content: `${out.message}${badgeText(out.badges)}\n${M.photoUrl(out.file)}\n\n${v.content}` };
+      await M.refreshBoardSafe();
+    } else return tellPrivately(i, "That button doesn't do anything anymore.");
+    await M.discord.editOriginal(i.application_id, i.token, body);
+  } catch (e) {
+    console.error(e);
+    await tellPrivately(i, `❌ Something went wrong, open \`/bank\` again. (${e.message})`);
+  }
+}
+
 async function runSwapAnswer(i, user, swapId, accept) {
   try {
     const out = await M.mutate(earn(user.id, (m) => M.answerSwap(m, user, swapId, accept)), `Market: swap ${accept ? "accepted" : "answered"}`);
@@ -527,6 +562,10 @@ export default async function handler(req, res) {
     }
     if (id.startsWith("role:buy:")) {
       background(runRoleBuy(interaction, user, id.slice("role:buy:".length)));
+      return res.json({ type: 6 });
+    }
+    if (id.startsWith("bank:")) {
+      background(runBank(interaction, user, id));
       return res.json({ type: 6 });
     }
     if (id === "board:top20") {
