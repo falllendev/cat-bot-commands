@@ -24,6 +24,16 @@ export const COMMANDS = [
     ],
   },
   { name: "badges", description: "See your badges and your /daily streak" },
+  {
+    name: "fuse",
+    description: "Merge spare cats into a rarer one (like 3 Commons into 1 Uncommon) and free up slots",
+    options: [{ type: 3, name: "tier", description: "Which cats to merge", required: true, choices: [
+      { name: "⚪ Commons → 🟢 Uncommon", value: "Common" },
+      { name: "🟢 Uncommons → 🔵 Rare", value: "Uncommon" },
+      { name: "🔵 Rares → 🟣 Legendary", value: "Rare" },
+      { name: "🟣 Legendaries → ✨ Golden", value: "Legendary" },
+    ] }],
+  },
   { name: "roles", description: "The role shop: buy a role that shows next to your name" },
   { name: "invite", description: "Get your own invite link: every friend who joins drops a cat and earns you a big reward" },
   { name: "steal", description: "Try to steal a cat from another player (very risky!)", options: [{ type: 6, name: "player", description: "Who to rob", required: true }, { type: 4, name: "cat", description: "Which of their cats to go for (cats that earn more are harder to steal)", min_value: 1 }] },
