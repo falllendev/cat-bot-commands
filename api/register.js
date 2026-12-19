@@ -8,6 +8,7 @@ export const COMMANDS = [
   { name: "cat", description: "Look at a cat from the market", options: [{ type: 4, name: "id", description: "The cat's number, like 12", required: true, min_value: 1 }] },
   { name: "daily", description: "Collect your daily coins" },
   { name: "slots", description: "See your cat slots and buy more room for cats" },
+  { name: "bank", description: "Sell a cat to the bank, or buy a random unclaimed cat from the vault" },
   { name: "pet", description: "Pet one of your cats for bonus coins (a few times an hour)", options: [{ type: 4, name: "cat", description: "Which cat (leave empty to pet your best one that's ready)", min_value: 1 }] },
   { name: "protect", description: "Buy protection so nobody can steal your cats" },
   {
