@@ -67,7 +67,7 @@ function slotsView(m, uid) {
 
 // /mycats: a summary, then the cats as picture cards, a few per page with ◀ ▶ buttons
 const MYCATS_PAGE = 5;
-const TIER_COLOR = { Common: 0x9e9e9e, Uncommon: 0x2ecc71, Rare: 0x3498db, Legendary: 0x9b59b6, Golden: 0xf5b700 };
+const TIER_COLOR = { Common: 0x9e9e9e, Uncommon: 0x2ecc71, Rare: 0x3498db, Legendary: 0x9b59b6, Golden: 0xf5b700, Ultra: 0xff4fd8 };
 function mycatsView(m, uid, page, viewer = uid) {
   const S = M.cfg(m);
   const own = viewer === uid;
@@ -421,7 +421,7 @@ async function runMycatsPage(i, owner, page) {
 // What /fuse can do, with the current numbers from the admin panel
 function fuseHelp(m) {
   const S = M.cfg(m);
-  const rows = [["Common", "Uncommon", S.FUSE_COMMON], ["Uncommon", "Rare", S.FUSE_UNCOMMON], ["Rare", "Legendary", S.FUSE_RARE], ["Legendary", "Golden", S.FUSE_LEGENDARY]];
+  const rows = [["Common", "Uncommon", S.FUSE_COMMON], ["Uncommon", "Rare", S.FUSE_UNCOMMON], ["Rare", "Legendary", S.FUSE_RARE], ["Legendary", "Golden", S.FUSE_LEGENDARY], ["Golden", "Ultra", S.FUSE_GOLDEN]];
   return "**Recipes:** " + rows.filter((r) => r[2] > 0).map(([a, b, n]) => `${n} ${a} → 1 ${b}`).join(" · ");
 }
 
