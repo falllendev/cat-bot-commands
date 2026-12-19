@@ -177,7 +177,7 @@ const COMMANDS = {
     return {
       content: `🔀 **Fuse ${plan.cats.length} ${o.tier} cats into 1 ${to}?**\n` +
         plan.cats.map((f) => `${M.label(m, f)} · worth ${M.coins(m.photos[f].value)}`).join("\n") +
-        `\n\nThe best one (Cat #${m.photos[plan.cats.slice().sort((a, b) => m.photos[b].value - m.photos[a].value)[0]].id}) becomes ${M.aOrAn(to)} **${to}** with a fresh value, and the other ${plan.cats.length - 1} go back to the market, freeing **${plan.cats.length - 1} slot${plan.cats.length === 2 ? "" : "s"}**. (Your cheapest ones are picked; cats in jail, up for sale or with cozy beds are left out.)`,
+        `\n\nThe best one (Cat #${m.photos[plan.cats.slice().sort((a, b) => m.photos[b].value - m.photos[a].value)[0]].id}) becomes ${M.aOrAn(to)} **${to}** with a fresh value, and the other ${plan.cats.length - 1} are **used up for good**, freeing **${plan.cats.length - 1} slot${plan.cats.length === 2 ? "" : "s"}**. (Your cheapest ones are picked; cats in jail, up for sale or with cozy beds are left out.)`,
       components: [{ type: 1, components: [{ type: 2, style: 3, label: `Fuse into ${M.aOrAn(to)} ${to}`, emoji: { name: "🔀" }, custom_id: `fuse:${o.tier}:${ids.join(",")}` }] }],
       allowed_mentions: NO_PINGS,
     };
