@@ -103,6 +103,10 @@ export default async function handler(req, res) {
         if (out.ok) { const { market } = await M.readMarket(); out.state = M.adminSnapshot(market, images); }
         break;
       case "ultraCode":     out = await change(images, "Ultra code", (m) => M.adminSetUltraCode(m, body.code, body.oldCode)); break;
+      case "restore":
+        out = await M.adminRestore({ ref: body.ref, confirm: body.confirm });
+        if (out.ok) { const { market } = await M.readMarket(); out.state = M.adminSnapshot(market, images); }
+        break;
       case "shopRolePrice": out = await change(images, "role price", (m) => M.adminShopRolePrice(m, body.roleId, body.price)); break;
       case "removeShopRole": out = await change(images, "remove a shop role", (m) => M.adminRemoveShopRole(m, body.roleId)); break;
       case "guild": {
