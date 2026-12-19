@@ -431,7 +431,7 @@ async function runFuse(i, user, tier, ids) {
     const out = await M.mutate(earn(user.id, (m) => M.fuse(m, user, tier, ids)), `Market: ${user.name} fuses cats`);
     if (!out.ok) return tellPrivately(i, `❌ ${out.message}`);
     await M.discord.editOriginal(i.application_id, i.token, { content: `${out.message}\nYou freed **${out.freed} slot${out.freed === 1 ? "" : "s"}**.${badgeText(out.badges)}\n${M.photoUrl(out.keep)}`, components: [], allowed_mentions: NO_PINGS });
-    if (out.announce) await M.postToMarket(out.message);   // only Legendary and Golden fuses are posted publicly
+    if (out.announce) await M.postToMarket(out.message);   // off by default (admin panel: FUSE_ANNOUNCE)
     await M.refreshBoardSafe();
   } catch (e) {
     console.error(e);
