@@ -82,7 +82,7 @@ export default async function handler(req, res) {
       case "pause":         out = await change(images, body.paused ? "pause market" : "resume market", (m) => M.adminSetPaused(m, body.paused === true)); break;
       case "resetPlayer":   out = await change(images, "reset a player", (m) => M.adminResetPlayer(m, body.userId)); break;
       case "spawn":
-        out = await M.spawnCat({ file: body.file || undefined, tier: body.tier || undefined, value: body.value });
+        out = await M.spawnCat({ file: body.file || undefined, tier: body.tier || undefined, value: body.value, ultraCode: body.ultraCode });
         if (out.ok) { const { market } = await M.readMarket(); out.state = M.adminSnapshot(market, images); }
         break;
       case "announce":      out = await M.announce(body.text); break;
@@ -102,6 +102,7 @@ export default async function handler(req, res) {
         out = await M.adminAddShopRole({ name: body.name, price: body.price, color: body.color, hoist: body.hoist });
         if (out.ok) { const { market } = await M.readMarket(); out.state = M.adminSnapshot(market, images); }
         break;
+      case "ultraCode":     out = await change(images, "Ultra code", (m) => M.adminSetUltraCode(m, body.code, body.oldCode)); break;
       case "shopRolePrice": out = await change(images, "role price", (m) => M.adminShopRolePrice(m, body.roleId, body.price)); break;
       case "removeShopRole": out = await change(images, "remove a shop role", (m) => M.adminRemoveShopRole(m, body.roleId)); break;
       case "guild": {
