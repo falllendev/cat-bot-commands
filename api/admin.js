@@ -82,7 +82,7 @@ export default async function handler(req, res) {
       case "pause":         out = await change(images, body.paused ? "pause market" : "resume market", (m) => M.adminSetPaused(m, body.paused === true)); break;
       case "resetPlayer":   out = await change(images, "reset a player", (m) => M.adminResetPlayer(m, body.userId)); break;
       case "spawn":
-        out = await M.spawnCat({ file: body.file || undefined, tier: body.tier || undefined, value: body.value, ultraCode: body.ultraCode });
+        out = await M.spawnCat({ file: body.file || undefined, tier: body.tier || undefined, value: body.value, ultraCode: body.ultraCode, troll: body.troll && typeof body.troll === "object" ? { tier: body.troll.tier, mode: body.troll.mode } : undefined });
         if (out.ok) { const { market } = await M.readMarket(); out.state = M.adminSnapshot(market, images); }
         break;
       case "announce":      out = await M.announce(body.text); break;
