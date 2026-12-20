@@ -194,6 +194,11 @@ const COMMANDS = {
     if (!file) return sorry(user, `There's no Cat #${o.id} yet.`);
     const p = m.photos[file];
     const owner = m.ownership[file];
+    const troll = M.trollOf(m, file);
+    if (troll) {   // 😈 keep the act up: show what the troll drop pretends to be
+      const t = M.tierByName(troll.fake.tier);
+      return { content: `${t.emoji} **Cat #${p.id}** (${t.name}) · worth about **${M.coins(troll.fake.value)} coins**\nUnclaimed\n⏱️ Earns its owner **+${M.coins(troll.fake.value * M.cfg(m).DIVIDEND_RATE * (M.cfg(m).TIER_INCOME[t.name] ?? 1))} coins/hour** (paid every minute)\n${M.photoUrl(file)}`, allowed_mentions: NO_PINGS };
+    }
     if (M.isMystery(m, file)) return { content: `❓ **Cat #${p.id}** is the current mystery cat. Nobody knows its rarity yet, not even the bot: it's rolled the moment someone claims it!\n${M.photoUrl(file)}`, allowed_mentions: NO_PINGS };
     const lines = [
       `${M.tierOf(p).emoji} **Cat #${p.id}** (${M.tierOf(p).name}) · worth about **${M.coins(p.value)} coins**`,
@@ -342,7 +347,7 @@ async function runClaim(i, user, file) {
     const out = await M.mutate(earn(user.id, (m) => M.claim(m, user, file)), `Market: ${user.name} claims a cat`);
     if (out.ok) {
       await M.discord.editOriginal(i.application_id, i.token, {
-        content: `${out.message}\n${M.photoUrl(file)}`,
+        content: out.noPhoto ? out.message : `${out.message}\n${M.photoUrl(file)}`,
         components: [],
         allowed_mentions: NO_PINGS,
       });
