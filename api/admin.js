@@ -2,6 +2,7 @@
 // (header "x-admin-key"), so only you can change coins, cats or settings.
 import crypto from "node:crypto";
 import * as M from "../lib/market.js";
+import { registerCommands } from "./register.js";
 
 export const config = {
   api: {
@@ -32,6 +33,14 @@ function sameSecret(a, b) {
   const ha = crypto.createHash("sha256").update(String(a)).digest();
   const hb = crypto.createHash("sha256").update(String(b)).digest();
   return crypto.timingSafeEqual(ha, hb);
+}
+
+// The bot's application id, for the "add the bot to another server" link (looked up once)
+let cachedAppId = null;
+async function appId() {
+  if (cachedAppId) return cachedAppId;
+  try { cachedAppId = (await M.discord.get("/oauth2/applications/@me"))?.id || null; } catch (e) { /* the link just isn't shown */ }
+  return cachedAppId;
 }
 
 async function imagesOrEmpty() {
@@ -66,7 +75,7 @@ export default async function handler(req, res) {
     let out;
     if (a === "state") {
       const [{ market }, images] = await Promise.all([M.readMarket(), imagesOrEmpty()]);
-      return res.status(200).json({ ok: true, state: M.adminSnapshot(market, images) });
+      return res.status(200).json({ ok: true, state: { ...M.adminSnapshot(market, images), appId: await appId() } });
     }
     const images = await imagesOrEmpty();
     switch (a) {
@@ -107,6 +116,12 @@ export default async function handler(req, res) {
         out = await M.adminRestore({ ref: body.ref, confirm: body.confirm });
         if (out.ok) { const { market } = await M.readMarket(); out.state = M.adminSnapshot(market, images); }
         break;
+      case "removeServer":  out = await change(images, "remove a server", (m) => M.stopServer(m, String(body.guildId || ""), "the admin panel")); break;
+      case "registerCommands": {
+        const r = await registerCommands();
+        out = { ok: true, message: `Slash commands updated in Discord (${r.registered.length} commands). New ones can take a minute to show up; restarting Discord helps.` };
+        break;
+      }
       case "shopRolePrice": out = await change(images, "role price", (m) => M.adminShopRolePrice(m, body.roleId, body.price)); break;
       case "removeShopRole": out = await change(images, "remove a shop role", (m) => M.adminRemoveShopRole(m, body.roleId)); break;
       case "guild": {

@@ -4,6 +4,16 @@ const catArg = (description) => ({ type: 4, name: "cat", description, required: 
 
 export const COMMANDS = [
   { name: "fatcat", description: "Get a random cat photo" },
+  {
+    name: "setup",
+    description: "Get an hourly cat photo in this server (server admins only)",
+    default_member_permissions: "32",   // Manage Server
+    contexts: [0],                      // servers only, not DMs
+    options: [
+      { type: 7, name: "channel", description: "Where to post the hourly cat photo", channel_types: [0, 5] },
+      { type: 5, name: "turn_off", description: "Stop the hourly cat photos in this server" },
+    ],
+  },
   { name: "mycats", description: "See your cat collection and your coins (or someone else's)", options: [{ type: 6, name: "player", description: "Whose cats to look at (leave empty for yours)" }] },
   { name: "cat", description: "Look at a cat from the market", options: [{ type: 4, name: "id", description: "The cat's number, like 12", required: true, min_value: 1 }] },
   { name: "daily", description: "Collect your daily coins" },
@@ -62,6 +72,25 @@ export const COMMANDS = [
   },
 ];
 
+// Sends the command list to Discord (also used by the admin panel's "Update slash commands" button)
+export async function registerCommands() {
+  const app = await discord.get("/oauth2/applications/@me");
+  await discord.put(`/applications/${app.id}/commands`, COMMANDS);
+
+  // Older versions may have registered commands for one server only, which would
+  // show every command twice. Clear those so only the global ones remain.
+  const clearedServers = [];
+  const guilds = (await discord.get("/users/@me/guilds")) || [];
+  for (const g of guilds) {
+    const existing = (await discord.get(`/applications/${app.id}/guilds/${g.id}/commands`)) || [];
+    if (existing.length) {
+      await discord.put(`/applications/${app.id}/guilds/${g.id}/commands`, []);
+      clearedServers.push(g.name || g.id);
+    }
+  }
+  return { registered: COMMANDS.map((c) => "/" + c.name), clearedOldServerCommands: clearedServers };
+}
+
 // Open once in a browser after deploying:  https://cat-bot-commands.vercel.app/api/register?key=YOUR_ADMIN_KEY
 export default async function handler(req, res) {
   // The dashboard can call this too, sending the key in a header (never in the address)
@@ -74,21 +103,7 @@ export default async function handler(req, res) {
     return res.status(401).json({ ok: false, error: "unauthorized" });
   }
   try {
-    const app = await discord.get("/oauth2/applications/@me");
-    await discord.put(`/applications/${app.id}/commands`, COMMANDS);
-
-    // Older versions may have registered commands for one server only, which would
-    // show every command twice. Clear those so only the global ones remain.
-    const clearedServers = [];
-    const guilds = (await discord.get("/users/@me/guilds")) || [];
-    for (const g of guilds) {
-      const existing = (await discord.get(`/applications/${app.id}/guilds/${g.id}/commands`)) || [];
-      if (existing.length) {
-        await discord.put(`/applications/${app.id}/guilds/${g.id}/commands`, []);
-        clearedServers.push(g.name || g.id);
-      }
-    }
-    return res.status(200).json({ ok: true, registered: COMMANDS.map((c) => "/" + c.name), clearedOldServerCommands: clearedServers });
+    return res.status(200).json({ ok: true, ...(await registerCommands()) });
   } catch (e) {
     console.error(e);
     return res.status(500).json({ ok: false, error: e.message });
