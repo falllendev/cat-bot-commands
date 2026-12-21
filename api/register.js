@@ -6,11 +6,11 @@ export const COMMANDS = [
   { name: "fatcat", description: "Get a random cat photo" },
   {
     name: "setup",
-    description: "Get an hourly cat photo in this server (server admins only)",
+    description: "Make an hourly cat photo channel in this server (server admins only)",
     default_member_permissions: "32",   // Manage Server
     contexts: [0],                      // servers only, not DMs
     options: [
-      { type: 7, name: "channel", description: "Where to post the hourly cat photo", channel_types: [0, 5] },
+      { type: 7, name: "channel", description: "Use a channel you already have (leave empty and I'll make one)", channel_types: [0, 5] },
       { type: 5, name: "turn_off", description: "Stop the hourly cat photos in this server" },
       { type: 5, name: "pings", description: "Make a 🐱 Cat pings role + button so people can get pinged (default: yes)" },
     ],

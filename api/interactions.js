@@ -229,11 +229,17 @@ const COMMANDS = {
     if (!o.channel) {
       const { market } = await M.readMarket();
       const s = market.servers?.[i.guild_id];
-      return { content: s ? `🐱 Hourly cat photos are posted in <#${s.channelId}>. Use \`/setup channel:\` to move them or \`/setup turn_off:True\` to stop.` : "🐱 Hourly cat photos aren't set up here yet. Use `/setup channel:#your-channel` to start." };
+      if (s) return { content: `🐱 Hourly cat photos are posted in <#${s.channelId}>. Use \`/setup channel:\` to move them or \`/setup turn_off:True\` to stop.` };
+    }
+    // say up front what's missing, with a link that fixes it
+    const pings = o.pings !== false;
+    const missing = M.missingSetupPerms(i.app_permissions, { makeChannel: !o.channel, pings });
+    if (missing?.some((p) => p !== "Manage Roles" || !o.channel)) {
+      return { content: `❌ I'm missing some permissions here: **${missing.join("**, **")}**.\nRe-add me with this link to fix it (it keeps everything, it just updates my permissions): ${M.inviteLink(i.application_id)}\nThen run \`/setup\` again.` };
     }
     let guildName = null;
     try { guildName = (await M.discord.get(`/guilds/${i.guild_id}`))?.name || null; } catch (e) { /* just shows the id in the admin panel */ }
-    const out = await M.setupServer({ guildId: i.guild_id, guildName, channelId: o.channel, user, pings: o.pings !== false });
+    const out = await M.setupServer({ guildId: i.guild_id, guildName, channelId: o.channel || null, user, pings, parentId: i.channel?.parent_id || null, appId: i.application_id });
     return { content: out.ok ? out.message : `❌ ${out.message}` };
   },
 
