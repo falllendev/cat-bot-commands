@@ -214,6 +214,28 @@ const COMMANDS = {
     return { content: lines.join("\n"), allowed_mentions: NO_PINGS };
   },
 
+  // 🌐 /setup: hourly cat photos in another server (Manage Server or Administrator only)
+  async setup(i, user, o) {
+    if (!i.guild_id) return { content: "Use `/setup` inside a server." };
+    if (process.env.GUILD_ID && i.guild_id === process.env.GUILD_ID) return { content: "This is the cat market's home server, so the hourly cat photo already posts here. 🐱 `/setup` is for other servers." };
+    let perms = 0n;
+    try { perms = BigInt(i.member?.permissions || 0); } catch (e) { perms = 0n; }
+    if (!(perms & 0x20n) && !(perms & 0x8n)) return { content: "❌ Only people who can **Manage Server** can use `/setup`." };
+    if (o.turn_off) {
+      const out = await M.mutate((m) => M.stopServer(m, i.guild_id, user.name), `Market: ${user.name} turns off hourly photos`);
+      return { content: out.ok ? out.message : `❌ ${out.message}` };
+    }
+    if (!o.channel) {
+      const { market } = await M.readMarket();
+      const s = market.servers?.[i.guild_id];
+      return { content: s ? `🐱 Hourly cat photos are posted in <#${s.channelId}>. Use \`/setup channel:\` to move them or \`/setup turn_off:True\` to stop.` : "🐱 Hourly cat photos aren't set up here yet. Use `/setup channel:#your-channel` to start." };
+    }
+    let guildName = null;
+    try { guildName = (await M.discord.get(`/guilds/${i.guild_id}`))?.name || null; } catch (e) { /* just shows the id in the admin panel */ }
+    const out = await M.setupServer({ guildId: i.guild_id, guildName, channelId: o.channel, user });
+    return { content: out.ok ? out.message : `❌ ${out.message}` };
+  },
+
   async bank(i, user) {
     const { market: m } = await M.readMarket();
     return M.bankView(m, user.id);
@@ -315,7 +337,11 @@ function offerBody(out) {
 }
 
 // Only the person who ran these sees the answer
-const PRIVATE_COMMANDS = new Set(["mycats", "daily", "slots", "pet", "steal", "protect", "shop", "badges", "invite", "roles", "fuse", "bank"]);
+const PRIVATE_COMMANDS = new Set(["mycats", "daily", "slots", "pet", "steal", "protect", "shop", "badges", "invite", "roles", "fuse", "bank", "setup"]);
+
+// Commands that work in every server; the rest only in the home server (GUILD_ID)
+const OPEN_EVERYWHERE = new Set(["fatcat", "setup"]);
+const away = (name) => async () => M.awayBody(name, await M.homeInvite());
 
 async function runCommand(i, handler) {
   const user = who(i);
@@ -534,6 +560,12 @@ export default async function handler(req, res) {
     const name = interaction.data.name;
     const run = COMMANDS[name];
     if (!run) return res.json({ type: 4, data: { content: "I don't know that command yet.", flags: EPHEMERAL } });
+    const home = process.env.GUILD_ID;
+    if (home && interaction.guild_id && interaction.guild_id !== home && !OPEN_EVERYWHERE.has(name)) {
+      // another server: point people to the home server instead of letting them play its market from here
+      background(runCommand(interaction, away(name)));
+      return res.json({ type: 5, data: { flags: EPHEMERAL } });
+    }
     background(runCommand(interaction, run));
     return res.json({ type: 5, data: PRIVATE_COMMANDS.has(name) ? { flags: EPHEMERAL } : {} });
   }
