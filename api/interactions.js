@@ -223,6 +223,7 @@ const COMMANDS = {
     if (!(perms & 0x20n) && !(perms & 0x8n)) return { content: "❌ Only people who can **Manage Server** can use `/setup`." };
     if (o.turn_off) {
       const out = await M.mutate((m) => M.stopServer(m, i.guild_id, user.name), `Market: ${user.name} turns off hourly photos`);
+      if (out.ok) await M.removeServerPings(i.guild_id, out.removed);
       return { content: out.ok ? out.message : `❌ ${out.message}` };
     }
     if (!o.channel) {
@@ -232,7 +233,7 @@ const COMMANDS = {
     }
     let guildName = null;
     try { guildName = (await M.discord.get(`/guilds/${i.guild_id}`))?.name || null; } catch (e) { /* just shows the id in the admin panel */ }
-    const out = await M.setupServer({ guildId: i.guild_id, guildName, channelId: o.channel, user });
+    const out = await M.setupServer({ guildId: i.guild_id, guildName, channelId: o.channel, user, pings: o.pings !== false });
     return { content: out.ok ? out.message : `❌ ${out.message}` };
   },
 

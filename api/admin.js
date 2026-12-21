@@ -116,7 +116,10 @@ export default async function handler(req, res) {
         out = await M.adminRestore({ ref: body.ref, confirm: body.confirm });
         if (out.ok) { const { market } = await M.readMarket(); out.state = M.adminSnapshot(market, images); }
         break;
-      case "removeServer":  out = await change(images, "remove a server", (m) => M.stopServer(m, String(body.guildId || ""), "the admin panel")); break;
+      case "removeServer":
+        out = await change(images, "remove a server", (m) => M.stopServer(m, String(body.guildId || ""), "the admin panel"));
+        if (out.ok) await M.removeServerPings(String(body.guildId || ""), out.removed);
+        break;
       case "registerCommands": {
         const r = await registerCommands();
         out = { ok: true, message: `Slash commands updated in Discord (${r.registered.length} commands). New ones can take a minute to show up; restarting Discord helps.` };

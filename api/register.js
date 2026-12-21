@@ -12,6 +12,7 @@ export const COMMANDS = [
     options: [
       { type: 7, name: "channel", description: "Where to post the hourly cat photo", channel_types: [0, 5] },
       { type: 5, name: "turn_off", description: "Stop the hourly cat photos in this server" },
+      { type: 5, name: "pings", description: "Make a 🐱 Cat pings role + button so people can get pinged (default: yes)" },
     ],
   },
   { name: "mycats", description: "See your cat collection and your coins (or someone else's)", options: [{ type: 6, name: "player", description: "Whose cats to look at (leave empty for yours)" }] },
