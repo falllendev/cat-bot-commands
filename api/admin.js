@@ -122,6 +122,16 @@ export default async function handler(req, res) {
         out = { ok: true, message: `Slash commands updated in Discord (${r.registered.length} commands). New ones can take a minute to show up; restarting Discord helps.` };
         break;
       }
+      case "rolePanelOptions": {
+        const r = await M.rolePanelOptions();
+        if (!r.ok) return res.status(400).json({ ok: false, error: r.message });
+        return res.status(200).json(r);
+      }
+      case "postRolePanel":
+      case "deleteRolePanel":
+        out = a === "postRolePanel" ? await M.adminPostRolePanel({ channelId: body.channelId, title: body.title, text: body.text, buttons: body.buttons }) : await M.adminDeleteRolePanel(String(body.messageId || ""));
+        if (out.ok) { const { market } = await M.readMarket(); out.state = M.adminSnapshot(market, images); }
+        break;
       case "shopRolePrice": out = await change(images, "role price", (m) => M.adminShopRolePrice(m, body.roleId, body.price)); break;
       case "removeShopRole": out = await change(images, "remove a shop role", (m) => M.adminRemoveShopRole(m, body.roleId)); break;
       case "guild": {
