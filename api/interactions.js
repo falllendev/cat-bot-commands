@@ -524,6 +524,14 @@ async function runBank(i, user, id) {
   }
 }
 
+// 🎭 A role button: give or take the role, answer privately
+async function runRoleToggle(i, user, roleId) {
+  let out;
+  try { out = await M.toggleRole(i.guild_id, user, roleId, i.member?.roles || []); }
+  catch (e) { console.error(e); out = { ok: false, message: "Something went wrong, try again in a moment." }; }
+  await M.discord.editOriginal(i.application_id, i.token, { content: out.ok ? out.message : `❌ ${out.message}`, allowed_mentions: NO_PINGS });
+}
+
 async function runSwapAnswer(i, user, swapId, accept) {
   try {
     const out = await M.mutate(earn(user.id, (m) => M.answerSwap(m, user, swapId, accept)), `Market: swap ${accept ? "accepted" : "answered"}`);
@@ -604,6 +612,10 @@ export default async function handler(req, res) {
     if (id.startsWith("bank:")) {
       background(runBank(interaction, user, id));
       return res.json({ type: 6 });
+    }
+    if (id.startsWith("rr:")) {
+      background(runRoleToggle(interaction, user, id.slice(3)));
+      return res.json({ type: 5, data: { flags: EPHEMERAL } });
     }
     if (id === "board:top20") {
       background(runBoardWide(interaction, user));
