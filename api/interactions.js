@@ -233,7 +233,7 @@ const COMMANDS = {
     }
     // say up front what's missing, with a link that fixes it
     const pings = o.pings !== false;
-    const missing = M.missingSetupPerms(i.app_permissions, { makeChannel: !o.channel, pings });
+    const missing = M.missingSetupPerms(await M.botGuildPerms(i.guild_id), { makeChannel: !o.channel, pings });
     if (missing?.some((p) => p !== "Manage Roles" || !o.channel)) {
       return { content: `❌ I'm missing some permissions here: **${missing.join("**, **")}**.\nRe-add me with this link to fix it (it keeps everything, it just updates my permissions): ${M.inviteLink(i.application_id)}\nThen run \`/setup\` again.` };
     }
