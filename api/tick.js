@@ -1,4 +1,4 @@
-import { runTick, refreshBoardSafe, postServerPhotosSafe } from "../lib/market.js";
+import { runTick, refreshBoardSafe, postServerPhotosSafe, runEventsSafe } from "../lib/market.js";
 import { jobKeyOk } from "../lib/auth.js";
 
 // cron-job.org calls this once an hour:  https://cat-bot-commands.vercel.app/api/tick?key=YOUR_TICK_KEY
@@ -9,7 +9,8 @@ export default async function handler(req, res) {
     const summary = await runTick();
     const board = await refreshBoardSafe();
     const otherServers = await postServerPhotosSafe();   // 🌐 hourly photos for servers that ran /setup
-    return res.status(200).json({ ok: true, ...summary, leaderboard: board.message, otherServers });
+    const events = await runEventsSafe();                 // 🎄 scheduled event steps
+    return res.status(200).json({ ok: true, ...summary, leaderboard: board.message, otherServers, events });
   } catch (e) {
     console.error(e);
     return res.status(500).json({ ok: false, error: e.message });
