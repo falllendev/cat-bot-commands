@@ -174,11 +174,16 @@ const COMMANDS = {
     if (!plan.ok) return { content: `❌ ${plan.message}\n\n${fuseHelp(m)}` };
     const to = plan.step.to;
     const ids = plan.cats.map((f) => m.photos[f].id);
+    const bedTag = (f) => (m.photos[f].beds > 0 ? ` · 🛏️ ${m.photos[f].beds} bed${m.photos[f].beds === 1 ? "" : "s"}` : "");
+    const warn = plan.bedded.length
+      ? `\n\n⚠️ **Heads up: ${plan.bedded.length === 1 ? "this cat has" : "these cats have"} cozy beds:** ${plan.bedded.map((f) => `Cat #${m.photos[f].id}`).join(", ")}. ` +
+        `Fusing removes **${plan.bedsLost} bed${plan.bedsLost === 1 ? "" : "s"}** and gives you **half back: ${M.coins(plan.refund)} coins**. If you'd rather keep them, just don't press the button.`
+      : "";
     return {
       content: `🔀 **Fuse ${plan.cats.length} ${o.tier} cats into 1 ${to}?**\n` +
-        plan.cats.map((f) => `${M.label(m, f)} · worth ${M.coins(m.photos[f].value)}`).join("\n") +
-        `\n\nThe best one (Cat #${m.photos[plan.cats.slice().sort((a, b) => m.photos[b].value - m.photos[a].value)[0]].id}) becomes ${M.aOrAn(to)} **${to}** with a fresh value, and the other ${plan.cats.length - 1} are **used up for good**, freeing **${plan.cats.length - 1} slot${plan.cats.length === 2 ? "" : "s"}**. (Your cheapest ones are picked; cats in jail, up for sale or with cozy beds are left out.)`,
-      components: [{ type: 1, components: [{ type: 2, style: 3, label: `Fuse into ${M.aOrAn(to)} ${to}`, emoji: { name: "🔀" }, custom_id: `fuse:${o.tier}:${ids.join(",")}` }] }],
+        plan.cats.map((f) => `${M.label(m, f)} · worth ${M.coins(m.photos[f].value)}${bedTag(f)}`).join("\n") +
+        `\n\nCat #${m.photos[plan.keep].id} becomes ${M.aOrAn(to)} **${to}** with a fresh value${m.photos[plan.keep].beds > 0 ? " and **keeps its beds**" : ""}, and the other ${plan.cats.length - 1} are **used up for good**, freeing **${plan.cats.length - 1} slot${plan.cats.length === 2 ? "" : "s"}**. (Cats without beds are picked first, cheapest first; cats in jail or up for sale are left out.)` + warn,
+      components: [{ type: 1, components: [{ type: 2, style: plan.bedded.length ? 4 : 3, label: plan.bedded.length ? `Fuse anyway (+${M.coins(plan.refund)} back)` : `Fuse into ${M.aOrAn(to)} ${to}`, emoji: { name: "🔀" }, custom_id: `fuse:${o.tier}:${ids.join(",")}` }] }],
       allowed_mentions: NO_PINGS,
     };
   },
