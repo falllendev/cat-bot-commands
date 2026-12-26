@@ -85,6 +85,7 @@ export default async function handler(req, res) {
                               if (body.file && !images.includes(body.file)) return { noSave: true, ok: false, message: "That photo isn't in the repo." };
                               return M.adminGiveCat(m, body.userId, { num: body.num, file: body.file });
                             }); break;
+      case "undoGift":      out = await change(images, "undo a gift", (m) => M.adminUndoGift(m, body.id)); break;
       case "takeCat":       out = await change(images, "take a cat", (m) => M.adminTakeCat(m, body.num)); break;
       case "settings":      out = await change(images, "settings", (m) => M.adminSetSettings(m, body.values)); break;
       case "resetSettings": out = await change(images, "reset settings", (m) => M.adminResetSettings(m)); break;
