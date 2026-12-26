@@ -148,7 +148,7 @@ function protectView(m, uid) {
     components: [],
   };
   if (canStack) {
-    body.components = [{ type: 1, components: [{ type: 2, style: 1, label: `Buy ${S.PROTECT_HOURS}h (${M.coins(S.PROTECT_COST)} coins)`, emoji: { name: "🛡️" }, custom_id: `protect:buy:${S.PROTECT_COST}` }] }];
+    body.components = [{ type: 1, components: [{ type: 2, style: 1, label: `Buy ${S.PROTECT_HOURS}h (${M.coins(S.PROTECT_COST)} coins)`, emoji: { name: "🛡️" }, custom_id: `protect:buy:${S.PROTECT_COST}:${M.protectStamp(m, uid)}` }] }];
   }
   return body;
 }
@@ -306,9 +306,12 @@ const COMMANDS = {
     return reply(user, out);
   },
 
+  // /buy shows the price with a button first, so a seller can't raise it between looking and buying
   async buy(i, user, o) {
-    const out = await M.mutate(earn(user.id, (m) => M.buy(m, user, o.cat)), `Market: ${user.name} buys a cat`);
-    return reply(user, out);
+    const { market: m } = await M.readMarket();
+    const out = M.buyConfirm(m, user, o.cat);
+    if (!out.ok) return sorry(user, out.message);
+    return out.body;
   },
 
   // (no longer in the command list, /trade replaced it; kept so an old cached /swap still works)
@@ -402,6 +405,22 @@ async function runClaim(i, user, file) {
   }
 }
 
+// The Buy button under /buy: buys only at the price the button shows
+async function runBuy(i, user, num, price) {
+  try {
+    const out = await M.mutate(earn(user.id, (m) => M.buy(m, user, num, price)), `Market: ${user.name} buys a cat`);
+    if (out.ok) {
+      await M.discord.editOriginal(i.application_id, i.token, { content: out.message + badgeText(out.badges), components: [], allowed_mentions: NO_PINGS });
+      await M.refreshBoardSafe();
+    } else {
+      await tellPrivately(i, `❌ ${out.message}`);
+    }
+  } catch (e) {
+    console.error(e);
+    await tellPrivately(i, `❌ Something went wrong, press the button again. (${e.message})`);
+  }
+}
+
 async function runSlotBuy(i, user, expectedCost) {
   try {
     const out = await M.mutate((m) => {
@@ -421,10 +440,10 @@ async function runSlotBuy(i, user, expectedCost) {
   }
 }
 
-async function runProtectBuy(i, user, expectedCost) {
+async function runProtectBuy(i, user, expectedCost, stamp) {
   try {
     const out = await M.mutate((m) => {
-      const r = M.buyProtection(m, user, expectedCost);
+      const r = M.buyProtection(m, user, expectedCost, undefined, stamp);
       if (r.ok) { r.badges = M.checkBadges(m, user.id); r.view = protectView(m, user.id); }
       return r;
     }, `Market: ${user.name} buys protection`);
@@ -509,7 +528,7 @@ async function runRoleBuy(i, user, roleId) {
 // 🏦 The /bank screen's buttons and menu: everything happens on that one private message
 async function runBank(i, user, id) {
   try {
-    const [, action, arg] = id.split(":");
+    const [, action, arg, arg2] = id.split(":");
     let body;
     if (action === "back" || action === "sell" || action === "pick") {
       const { market } = await M.readMarket();
@@ -522,7 +541,7 @@ async function runBank(i, user, id) {
       body = { ...v, content: `${out.message}${badgeText(out.badges)}\n\n${v.content}` };
       await M.refreshBoardSafe();
     } else if (action === "buy") {
-      const out = await M.mutate(earn(user.id, (m) => M.buyRandom(m, user, Number(arg))), `Market: ${user.name} buys a random cat`);
+      const out = await M.mutate(earn(user.id, (m) => M.buyRandom(m, user, Number(arg), undefined, Number(arg2))), `Market: ${user.name} buys a random cat`);
       if (!out.ok) return tellPrivately(i, `❌ ${out.message}`);
       const { market } = await M.readMarket();
       const v = M.bankView(market, user.id);
@@ -598,12 +617,20 @@ export default async function handler(req, res) {
       background(runClaim(interaction, user, id.slice("claim:".length)));
       return res.json({ type: 6 });
     }
+    if (id.startsWith("buy:")) {
+      const [, num, price, buyer] = id.split(":");
+      if (buyer && buyer !== user.id) return res.json({ type: 4, data: { content: "That button is for the person who ran `/buy`. Use `/buy` yourself to buy this cat.", flags: EPHEMERAL } });
+      background(runBuy(interaction, user, Number(num), Number(price)));
+      return res.json({ type: 6 });
+    }
     if (id.startsWith("slot:buy:")) {
       background(runSlotBuy(interaction, user, Number(id.split(":")[2])));
       return res.json({ type: 6 });
     }
     if (id.startsWith("protect:buy:")) {
-      background(runProtectBuy(interaction, user, Number(id.split(":")[2])));
+      const [, , cost, stamp] = id.split(":");
+      if (stamp === undefined) return res.json({ type: 4, data: { content: "That button is from before an update. Open `/protect` again to buy protection.", flags: EPHEMERAL } });
+      background(runProtectBuy(interaction, user, Number(cost), Number(stamp)));
       return res.json({ type: 6 });
     }
     if (id.startsWith("mycats:")) {
@@ -621,6 +648,7 @@ export default async function handler(req, res) {
       background(runRoleBuy(interaction, user, id.slice("role:buy:".length)));
       return res.json({ type: 6 });
     }
+    if (/^bank:buy:\d+$/.test(id)) return res.json({ type: 4, data: { content: "That button is from before an update. Open `/bank` again to buy a random cat.", flags: EPHEMERAL } });
     if (id.startsWith("bank:")) {
       background(runBank(interaction, user, id));
       return res.json({ type: 6 });
