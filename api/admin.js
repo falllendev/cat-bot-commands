@@ -85,6 +85,20 @@ export default async function handler(req, res) {
                               if (body.file && !images.includes(body.file)) return { noSave: true, ok: false, message: "That photo isn't in the repo." };
                               return M.adminGiveCat(m, body.userId, { num: body.num, file: body.file });
                             }); break;
+      case "giftCats":      out = await change(images, "gift cats", (m) => M.adminGiftCats(m, images, body.userId, body.tiers, body.why, body.ultraCode)); break;
+      case "schedulePost":  out = await change(images, "schedule a post", (m) => M.adminSchedulePost(m, body.text, body.at)); break;
+      case "planParty": {
+        if (!body.save) {   // just the preview: nothing is saved
+          const { market } = await M.readMarket();
+          out = M.adminPlanParty(market, body.party || {}, false, body.ultraCode);
+          if (out.ok) return res.status(200).json({ ok: true, message: out.message, preview: out.preview });
+          break;
+        }
+        out = await change(images, "schedule a party", (m) => M.adminPlanParty(m, body.party || {}, true, body.ultraCode));
+        break;
+      }
+      case "cancelScheduled": out = await change(images, "cancel a scheduled thing", (m) => M.adminCancelScheduled(m, body.id)); break;
+      case "seasonRewards": out = await change(images, "season rewards", (m) => M.adminSeasonRewards(m, body.rewards || {})); break;
       case "undoGift":      out = await change(images, "undo a gift", (m) => M.adminUndoGift(m, body.id)); break;
       case "takeCat":       out = await change(images, "take a cat", (m) => M.adminTakeCat(m, body.num)); break;
       case "settings":      out = await change(images, "settings", (m) => M.adminSetSettings(m, body.values)); break;
