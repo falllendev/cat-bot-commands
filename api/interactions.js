@@ -92,7 +92,7 @@ function mycatsView(m, uid, page, viewer = uid) {
     const treat = M.treatLeft(m, f);
     if (treat > 0) bits.push(`🐟 treat ${M.waitText(treat)}`);
     if (m.forSale[f]) bits.push(`🏷️ Listed for \`${M.coins(m.forSale[f].price)}\``);
-    return { title: `${t.emoji} Cat #${p.id} · ${t.name}${p.edition > 1 ? ` · Edition ${p.edition}` : ""}${p.holiday ? ` · 🎄 Holiday ${p.holiday}` : ""}`, description: bits.join(" · "), color: TIER_COLOR[t.name] ?? 0x9e9e9e, image: { url: M.photoUrl(f) } };
+    return { title: `${t.emoji} Cat #${p.id} · ${t.name}${p.edition > 1 ? ` · Edition ${p.edition}` : ""}${p.holiday ? ` · 🎄 Holiday ${p.holiday}` : ""}${p.newYear ? ` · 🎆 New Year ${p.newYear}` : ""}`, description: bits.join(" · "), color: TIER_COLOR[t.name] ?? 0x9e9e9e, image: { url: M.photoUrl(f) } };
   });
   const body = {
     content: `**${whose} collection (${mine.length}/${cap})**${pages > 1 ? ` · page ${page + 1}/${pages}` : ""}\n` +
@@ -211,6 +211,7 @@ const COMMANDS = {
     ];
     if (p.edition > 1) { const orig = m.photos[M.baseFile(file)]; lines.push(`📄 Edition ${p.edition} of this photo${orig ? ` (the original is Cat #${orig.id})` : ""}`); }
     if (p.holiday) lines.push(`🎄 Holiday cat from the ${p.holiday} December event`);
+    if (p.newYear) lines.push(`🎆 New Year cat from the ${p.newYear} drop party`);
     const jail = M.jailLeft(m, file);
     if (jail) lines.push(`🔒 In cat jail for another **${M.waitText(jail)}** (no income until it's out)`);
     else lines.push(`⏱️ Earns its owner **+${M.coins(M.incomeOf(m, file))} coins/hour** (paid every minute)`);
