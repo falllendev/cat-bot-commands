@@ -95,7 +95,7 @@ function mycatsView(m, uid, page, viewer = uid) {
     return { title: `${t.emoji} Cat #${p.id} · ${t.name}${p.edition > 1 ? ` · Edition ${p.edition}` : ""}${p.holiday ? ` · 🎄 Holiday ${p.holiday}` : ""}${p.newYear ? ` · 🎆 New Year ${p.newYear}` : ""}`, description: bits.join(" · "), color: TIER_COLOR[t.name] ?? 0x9e9e9e, image: { url: M.photoUrl(f) } };
   });
   const body = {
-    content: `**${whose} collection (${mine.length}/${cap})**${pages > 1 ? ` · page ${page + 1}/${pages}` : ""}\n` +
+    content: `**${whose} collection (${mine.length}/${cap})**${M.prestigeTag(m, uid) ? ` · ${M.prestigeTag(m, uid)}` : ""}${pages > 1 ? ` · page ${page + 1}/${pages}` : ""}\n` +
       `💰 **${M.coins(wallet)} coins** · 📈 Net worth **${M.coins(M.netWorth(m, uid))}**\n` +
       `⏱️ ${own ? "Your" : "Their"} cats earn **+${M.coins(M.incomePerHour(m, uid))} coins every hour**, paid every minute` +
       (m.users[uid]?.earned ? `\n💸 They've paid ${own ? "you" : "them"} **${M.coins(m.users[uid].earned)} coins** so far` : "") + guardLine +
@@ -120,15 +120,16 @@ function mycatsView(m, uid, page, viewer = uid) {
 // After any successful action, hand out badges the player has just earned (saved in the same write)
 const earn = (uid, fn) => (m) => {
   const r = fn(m);
-  if (r && r.ok && !r.noSave) r.badges = M.checkBadges(m, uid);
+  if (r && r.ok && !r.noSave) { r.badges = M.checkBadges(m, uid); r.quests = M.checkQuests(m, uid); }
   return r;
 };
-const badgeText = (list) => (list && list.length ? "\n" + list.map((b) => `🏅 **New badge: ${b.emoji} ${b.name}!** ${b.desc} (+${M.coins(b.reward)} coins)`).join("\n") : "");
+const badgeText = (list, quests) => (list && list.length ? "\n" + list.map((b) => `🏅 **New badge: ${b.emoji} ${b.name}!** ${b.desc} (+${M.coins(b.reward)} coins)`).join("\n") : "") +
+  (quests && quests.length ? "\n" + quests.map((q) => `📜 **Quest done: ${q.text}** +${M.coins(q.reward)} coins`).join("\n") : "");
 
 // Turns a rules result into a Discord message
 function reply(user, out, extra = {}) {
   if (!out.ok) return sorry(user, out.message);
-  return { content: out.message + badgeText(out.badges), allowed_mentions: NO_PINGS, _changed: true, ...extra };
+  return { content: out.message + badgeText(out.badges, out.quests), allowed_mentions: NO_PINGS, _changed: true, ...extra };
 }
 
 // The /protect screen: your protection and a button to buy more (price in the button, like /slots)
@@ -261,12 +262,12 @@ const COMMANDS = {
 
   async daily(i, user) {
     const out = await M.mutate(earn(user.id, (m) => M.daily(m, user)), `Market: ${user.name} collects daily`);
-    return { content: out.ok ? out.message + badgeText(out.badges) : `❌ ${out.message}`, _changed: out.ok };
+    return { content: out.ok ? out.message + badgeText(out.badges, out.quests) : `❌ ${out.message}`, _changed: out.ok };
   },
 
   async pet(i, user, o) {
     const out = await M.mutate(earn(user.id, (m) => M.pet(m, user, o.cat)), `Market: ${user.name} pets a cat`);
-    return { content: out.ok ? out.message + badgeText(out.badges) : `❌ ${out.message}`, _changed: out.ok };
+    return { content: out.ok ? out.message + badgeText(out.badges, out.quests) : `❌ ${out.message}`, _changed: out.ok };
   },
 
   async shop(i, user, o) {
@@ -275,7 +276,7 @@ const COMMANDS = {
       return { content: M.shopView(m, user.id), allowed_mentions: NO_PINGS };
     }
     const out = await M.mutate(earn(user.id, (m) => M.buyItem(m, user, o.item, o.cat)), `Market: ${user.name} shops`);
-    return { content: out.ok ? out.message + badgeText(out.badges) : `❌ ${out.message}`, _changed: out.ok, allowed_mentions: NO_PINGS };
+    return { content: out.ok ? out.message + badgeText(out.badges, out.quests) : `❌ ${out.message}`, _changed: out.ok, allowed_mentions: NO_PINGS };
   },
 
   async badges(i, user) {
@@ -294,7 +295,7 @@ const COMMANDS = {
     const out = await M.mutate(earn(user.id, (m) => M.steal(m, user, o.player, undefined, o.cat)), `Market: ${user.name} attempts a heist`);
     if (!out.ok) return { content: `❌ ${out.message}` };
     if (out.publicMessage) await M.postToMarket(out.publicMessage, out.pings);
-    return { content: out.message + badgeText(out.badges), _changed: true };
+    return { content: out.message + badgeText(out.badges, out.quests), _changed: true };
   },
 
   async sell(i, user, o) {
@@ -328,9 +329,41 @@ const COMMANDS = {
   async trade(i, user, o) {
     const target = o.player ? i.data.resolved?.users?.[o.player] : null;
     if (target?.bot) return sorry(user, "Bots don't trade cats. Pick a player.");
+    if (isTradeBuilder(i)) {   // just a player: open the private picker
+      if (!o.player) return sorry(user, "Pick who to trade with: `/trade player:@someone`. Or put cat numbers in `give` / `want`.");
+      let view;
+      const out = await M.mutate((m) => { const r = M.startTradeDraft(m, user, o.player); if (r.ok) view = M.tradeDraftView(m, r.draftId); return r; }, `Market: ${user.name} starts a trade`);
+      if (!out.ok) return sorry(user, out.message);
+      return view;
+    }
     const out = await M.mutate((m) => M.proposeTrade(m, user, { to: o.player, give: o.give, want: o.want, coins: o.coins, ask: o.ask }), `Market: ${user.name} offers a trade`);
     if (!out.ok) return sorry(user, out.message);
     return offerBody(out);
+  },
+
+  async trades(i, user) {
+    const { market: m } = await M.readMarket();
+    const list = M.myTrades(m, user.id);
+    if (!list.length) return { content: "📭 You have no open trade offers. Start one with `/trade player:@someone`.", allowed_mentions: NO_PINGS };
+    const shown = list.slice(0, 5);
+    return {
+      content: `🤝 **Your open trades**\n` + shown.map((t, k) => `${k + 1}. ${t.sent ? `📤 To <@${t.other}>` : `📥 From <@${t.other}>`}: ${t.text}`).join("\n") +
+        (list.length > 5 ? `\n_…and ${list.length - 5} more._` : ""),
+      allowed_mentions: NO_PINGS,
+      components: shown.map((t, k) => ({ type: 1, components: t.sent
+        ? [{ type: 2, style: 4, label: `Cancel #${k + 1}`, custom_id: `swap:decline:${t.id}` }]
+        : [{ type: 2, style: 3, label: `Accept #${k + 1}`, custom_id: `swap:accept:${t.id}` }, { type: 2, style: 2, label: `Decline #${k + 1}`, custom_id: `swap:decline:${t.id}` }] })),
+    };
+  },
+
+  async quests(i, user) {
+    const out = await M.mutate((m) => M.questsView(m, user), `Market: ${user.name} checks quests`);
+    return { content: out.message, allowed_mentions: NO_PINGS, _changed: !out.noSave };
+  },
+
+  async collections(i, user) {
+    const { market: m } = await M.readMarket();
+    return { content: M.collectionsView(m, user).message, allowed_mentions: NO_PINGS };
   },
 };
 
@@ -350,7 +383,10 @@ function offerBody(out) {
 }
 
 // Only the person who ran these sees the answer
-const PRIVATE_COMMANDS = new Set(["mycats", "daily", "slots", "pet", "steal", "protect", "shop", "badges", "invite", "roles", "fuse", "bank", "setup"]);
+const PRIVATE_COMMANDS = new Set(["mycats", "daily", "slots", "pet", "steal", "protect", "shop", "badges", "invite", "roles", "fuse", "bank", "setup", "trades", "quests", "collections"]);
+// /trade with only a player (no cat numbers or coins) opens the private picker instead of posting an offer
+const isTradeBuilder = (i) => i.data.name === "trade" && !(i.data.options || []).some((o) => ["give", "want", "coins", "ask"].includes(o.name));
+const isPrivate = (i) => PRIVATE_COMMANDS.has(i.data.name) || isTradeBuilder(i);
 
 // Commands that work in every server; the rest only in the home server (GUILD_ID)
 const OPEN_EVERYWHERE = new Set(["fatcat", "setup"]);
@@ -367,7 +403,7 @@ async function runCommand(i, handler) {
   }
   const { _changed: changed, _more: more = [], ...first } = body;
   await M.discord.editOriginal(i.application_id, i.token, first);
-  const priv = PRIVATE_COMMANDS.has(i.data.name);
+  const priv = isPrivate(i);
   for (const extra of more) await M.discord.followup(i.application_id, i.token, { ...extra, allowed_mentions: NO_PINGS, ...(priv ? { flags: EPHEMERAL } : {}) });
   if (changed) await M.refreshBoardSafe();   // someone's coins or cats changed: update the leaderboard channel
 }
@@ -390,7 +426,7 @@ async function runClaim(i, user, file) {
         components: [],
         allowed_mentions: NO_PINGS,
       });
-      if (out.badges?.length) await tellPrivately(i, badgeText(out.badges).trim());
+      if (out.badges?.length || out.quests?.length) await tellPrivately(i, badgeText(out.badges, out.quests).trim());
       await M.refreshBoardSafe();
     } else {
       // a leftover Claim button: fix the message so nobody else gets fooled by it
@@ -411,7 +447,7 @@ async function runSlotBuy(i, user, expectedCost) {
       return r;
     }, `Market: ${user.name} buys a cat slot`);
     if (out.ok) {
-      await M.discord.editOriginal(i.application_id, i.token, { ...out.view, content: `${out.message}${badgeText(out.badges)}\n\n${out.view.content}` });
+      await M.discord.editOriginal(i.application_id, i.token, { ...out.view, content: `${out.message}${badgeText(out.badges, out.quests)}\n\n${out.view.content}` });
       await M.refreshBoardSafe();
     } else {
       await tellPrivately(i, `❌ ${out.message}`);
@@ -430,7 +466,7 @@ async function runProtectBuy(i, user, expectedCost) {
       return r;
     }, `Market: ${user.name} buys protection`);
     if (out.ok) {
-      await M.discord.editOriginal(i.application_id, i.token, { ...out.view, content: `${out.message}${badgeText(out.badges)}\n\n${out.view.content}` });
+      await M.discord.editOriginal(i.application_id, i.token, { ...out.view, content: `${out.message}${badgeText(out.badges, out.quests)}\n\n${out.view.content}` });
       await M.refreshBoardSafe();
     } else {
       await tellPrivately(i, `❌ ${out.message}`);
@@ -479,7 +515,7 @@ async function runFuse(i, user, tier, ids) {
   try {
     const out = await M.mutate(earn(user.id, (m) => M.fuse(m, user, tier, ids)), `Market: ${user.name} fuses cats`);
     if (!out.ok) return tellPrivately(i, `❌ ${out.message}`);
-    await M.discord.editOriginal(i.application_id, i.token, { content: `${out.message}\nYou freed **${out.freed} slot${out.freed === 1 ? "" : "s"}**.${badgeText(out.badges)}\n${M.photoUrl(out.keep)}`, components: [], allowed_mentions: NO_PINGS });
+    await M.discord.editOriginal(i.application_id, i.token, { content: `${out.message}\nYou freed **${out.freed} slot${out.freed === 1 ? "" : "s"}**.${badgeText(out.badges, out.quests)}\n${M.photoUrl(out.keep)}`, components: [], allowed_mentions: NO_PINGS });
     if (out.announce) await M.postToMarket(out.publicMessage || out.message);   // Ultras by default; others per FUSE_ANNOUNCE
     await M.refreshBoardSafe();
   } catch (e) {
@@ -498,7 +534,7 @@ async function runRoleBuy(i, user, roleId) {
     if (!given) return tellPrivately(i, "❌ Discord wouldn't give you that role, so your coins were refunded. Tell an admin!");
     const { market } = await M.readMarket();
     await M.discord.editOriginal(i.application_id, i.token, M.rolesView(market, user.id, [...have, roleId]));
-    await tellPrivately(i, `✅ You now have the **${out.role.name}** role!${badgeText(out.badges)}`);
+    await tellPrivately(i, `✅ You now have the **${out.role.name}** role!${badgeText(out.badges, out.quests)}`);
     if (M.cfg(market).ROLE_ANNOUNCE === 1) await M.postToMarket(out.message);   // off by default: it flooded the channel
     await M.refreshBoardSafe();
   } catch (e) {
@@ -520,14 +556,14 @@ async function runBank(i, user, id) {
       if (!out.ok) return tellPrivately(i, `❌ ${out.message}`);
       const { market } = await M.readMarket();
       const v = M.bankView(market, user.id);
-      body = { ...v, content: `${out.message}${badgeText(out.badges)}\n\n${v.content}` };
+      body = { ...v, content: `${out.message}${badgeText(out.badges, out.quests)}\n\n${v.content}` };
       await M.refreshBoardSafe();
     } else if (action === "buy") {
       const out = await M.mutate(earn(user.id, (m) => M.buyRandom(m, user, Number(arg))), `Market: ${user.name} buys a random cat`);
       if (!out.ok) return tellPrivately(i, `❌ ${out.message}`);
       const { market } = await M.readMarket();
       const v = M.bankView(market, user.id);
-      body = { ...v, content: `${out.message}${badgeText(out.badges)}\n${M.photoUrl(out.file)}\n\n${v.content}` };
+      body = { ...v, content: `${out.message}${badgeText(out.badges, out.quests)}\n${M.photoUrl(out.file)}\n\n${v.content}` };
       await M.refreshBoardSafe();
     } else return tellPrivately(i, "That button doesn't do anything anymore.");
     await M.discord.editOriginal(i.application_id, i.token, body);
@@ -545,11 +581,42 @@ async function runRoleToggle(i, user, roleId) {
   await M.discord.editOriginal(i.application_id, i.token, { content: out.ok ? out.message : `❌ ${out.message}`, allowed_mentions: NO_PINGS });
 }
 
+// 🧩 The trade builder's menus and buttons
+async function runTradeBuilder(i, user, action, draft, values) {
+  try {
+    if (action === "cancel") {
+      await M.mutate((m) => M.cancelTradeDraft(m, user, draft), `Market: ${user.name} cancels a trade screen`);
+      return await M.discord.editOriginal(i.application_id, i.token, { content: "Trade cancelled. Nothing was sent.", components: [] });
+    }
+    if (action === "send") {
+      const out = await M.mutate((m) => M.sendTradeDraft(m, user, draft), `Market: ${user.name} offers a trade`);
+      if (!out.ok) {
+        if (out.gone) return await M.discord.editOriginal(i.application_id, i.token, { content: `❌ ${out.message}`, components: [] });
+        return await tellPrivately(i, `❌ ${out.message}`);
+      }
+      await M.discord.followup(i.application_id, i.token, offerBody(out));   // the offer goes out for everyone to see
+      return await M.discord.editOriginal(i.application_id, i.token, { content: "📨 Offer sent! It's posted in the channel. See your open trades any time with `/trades`.", components: [] });
+    }
+    let view;
+    const field = action === "coins" ? "coins" : action;
+    const val = action === "coins" ? values : (values || []).join(",");
+    const out = await M.mutate((m) => { const r = M.editTradeDraft(m, user, draft, field, val); if (r.ok) { view = M.tradeDraftView(m, draft); r.noSave = false; } return r; }, `Market: ${user.name} edits a trade`);
+    if (!out.ok) {
+      if (out.gone) return await M.discord.editOriginal(i.application_id, i.token, { content: `❌ ${out.message}`, components: [] });
+      return await tellPrivately(i, `❌ ${out.message}`);
+    }
+    await M.discord.editOriginal(i.application_id, i.token, view);
+  } catch (e) {
+    console.error(e);
+    await tellPrivately(i, `❌ Something went wrong, try again. (${e.message})`);
+  }
+}
+
 async function runSwapAnswer(i, user, swapId, accept) {
   try {
     const out = await M.mutate(earn(user.id, (m) => M.answerSwap(m, user, swapId, accept)), `Market: swap ${accept ? "accepted" : "answered"}`);
     if (out.ok || out.gone) {
-      await M.discord.editOriginal(i.application_id, i.token, { content: out.message + badgeText(out.badges), components: [], allowed_mentions: NO_PINGS });
+      await M.discord.editOriginal(i.application_id, i.token, { content: out.message + badgeText(out.badges, out.quests), components: [], allowed_mentions: NO_PINGS });
       if (out.ok && accept) await M.refreshBoardSafe();
     } else {
       await tellPrivately(i, `❌ ${out.message}`);
@@ -588,7 +655,7 @@ export default async function handler(req, res) {
       return res.json({ type: 5, data: { flags: EPHEMERAL } });
     }
     background(runCommand(interaction, run));
-    return res.json({ type: 5, data: PRIVATE_COMMANDS.has(name) ? { flags: EPHEMERAL } : {} });
+    return res.json({ type: 5, data: isPrivate(interaction) ? { flags: EPHEMERAL } : {} });
   }
 
   // 3 = button click
@@ -634,12 +701,36 @@ export default async function handler(req, res) {
       background(runBoardWide(interaction, user));
       return res.json({ type: 5, data: { flags: EPHEMERAL } });
     }
+    if (id.startsWith("tb:coins:")) {   // a little form for coins (must open right away, no waiting)
+      const draft = id.split(":")[2];
+      return res.json({ type: 9, data: { custom_id: `tbm:${draft}`, title: "Add coins to the trade", components: [
+        { type: 1, components: [{ type: 4, custom_id: "pay", label: "Coins YOU add (leave empty for none)", style: 1, required: false, max_length: 12, placeholder: "5000" }] },
+        { type: 1, components: [{ type: 4, custom_id: "ask", label: "Coins you want FROM THEM (or empty)", style: 1, required: false, max_length: 12, placeholder: "0" }] },
+      ] } });
+    }
+    if (id.startsWith("tb:")) {
+      const [, action, draft] = id.split(":");
+      background(runTradeBuilder(interaction, user, action, draft, interaction.data.values));
+      return res.json({ type: 6 });
+    }
     if (id.startsWith("swap:")) {
       const [, action, swapId] = id.split(":");
       background(runSwapAnswer(interaction, user, swapId, action === "accept"));
       return res.json({ type: 6 });
     }
     return res.json({ type: 4, data: { content: "That button doesn't do anything anymore.", flags: EPHEMERAL } });
+  }
+
+  // 5 = a form was submitted (the trade builder's coins)
+  if (interaction.type === 5) {
+    const id = interaction.data.custom_id || "";
+    const user = who(interaction);
+    if (id.startsWith("tbm:")) {
+      const vals = Object.fromEntries((interaction.data.components || []).flatMap((r) => r.components || []).map((c) => [c.custom_id, c.value]));
+      background(runTradeBuilder(interaction, user, "coins", id.slice(4), vals));
+      return res.json({ type: 6 });
+    }
+    return res.json({ type: 4, data: { content: "That form doesn't do anything anymore.", flags: EPHEMERAL } });
   }
 
   return res.status(400).send("Unknown interaction type");
