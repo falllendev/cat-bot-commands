@@ -63,15 +63,18 @@ export const COMMANDS = [
   { name: "buy", description: "Buy a cat that another player is selling", options: [catArg("The number of the cat, like 12")] },
   {
     name: "trade",
-    description: "Offer someone a trade: cats, coins or both. They get Accept/Decline buttons.",
+    description: "Trade cats and/or coins. Just pick a player to choose cats from a menu.",
     options: [
-      { type: 6, name: "player", description: "Who to trade with (not needed if you pick their cat in want)" },
-      { type: 4, name: "give", description: "The number of YOUR cat to give", min_value: 1 },
-      { type: 4, name: "want", description: "The number of THEIR cat you want", min_value: 1 },
+      { type: 6, name: "player", description: "Who to trade with (on its own: opens a menu to pick cats)" },
+      { type: 3, name: "give", description: "YOUR cats to give, like 12 or 12, 15, 40", max_length: 80 },
+      { type: 3, name: "want", description: "THEIR cats you want, like 40 or 40, 41", max_length: 80 },
       { type: 4, name: "coins", description: "Coins you add to the deal", min_value: 1 },
       { type: 4, name: "ask", description: "Coins you want from them", min_value: 1 },
     ],
   },
+  { name: "trades", description: "Your open trade offers, with Accept / Decline / Cancel buttons" },
+  { name: "quests", description: "This week's 3 quests and your progress (new ones every Monday)" },
+  { name: "collections", description: "Cat sets that boost ALL your income while you own them" },
 ];
 
 // Sends the command list to Discord (also used by the admin panel's "Update slash commands" button)
