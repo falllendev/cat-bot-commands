@@ -308,9 +308,13 @@ const COMMANDS = {
     return reply(user, out);
   },
 
-  // /buy shows the price with a button first, so a seller can't raise it between looking and buying
+  // /buy shows the price with a button first, so a seller can't raise it between looking and buying (from Season 3)
   async buy(i, user, o) {
     const { market: m } = await M.readMarket();
+    if (!M.s3On(m)) {
+      const now = await M.mutate(earn(user.id, (mm) => M.buy(mm, user, o.cat)), `Market: ${user.name} buys a cat`);
+      return reply(user, now);
+    }
     const out = M.buyConfirm(m, user, o.cat);
     if (!out.ok) return sorry(user, out.message);
     return out.body;
@@ -578,7 +582,7 @@ async function runBank(i, user, id) {
       body = { ...v, content: `${out.message}${badgeText(out.badges, out.quests)}\n\n${v.content}` };
       await M.refreshBoardSafe();
     } else if (action === "buy") {
-      const out = await M.mutate(earn(user.id, (m) => M.buyRandom(m, user, Number(arg), undefined, Number(arg2))), `Market: ${user.name} buys a random cat`);
+      const out = await M.mutate(earn(user.id, (m) => M.buyRandom(m, user, Number(arg), undefined, arg2 === undefined ? null : Number(arg2))), `Market: ${user.name} buys a random cat`);
       if (!out.ok) return tellPrivately(i, `❌ ${out.message}`);
       const { market } = await M.readMarket();
       const v = M.bankView(market, user.id);
@@ -697,8 +701,7 @@ export default async function handler(req, res) {
     }
     if (id.startsWith("protect:buy:")) {
       const [, , cost, stamp] = id.split(":");
-      if (stamp === undefined) return res.json({ type: 4, data: { content: "That button is from before an update. Open `/protect` again to buy protection.", flags: EPHEMERAL } });
-      background(runProtectBuy(interaction, user, Number(cost), Number(stamp)));
+      background(runProtectBuy(interaction, user, Number(cost), stamp === undefined ? null : Number(stamp)));
       return res.json({ type: 6 });
     }
     if (id.startsWith("mycats:")) {
@@ -716,7 +719,6 @@ export default async function handler(req, res) {
       background(runRoleBuy(interaction, user, id.slice("role:buy:".length)));
       return res.json({ type: 6 });
     }
-    if (/^bank:buy:\d+$/.test(id)) return res.json({ type: 4, data: { content: "That button is from before an update. Open `/bank` again to buy a random cat.", flags: EPHEMERAL } });
     if (id.startsWith("bank:")) {
       background(runBank(interaction, user, id));
       return res.json({ type: 6 });
