@@ -103,6 +103,7 @@ export default async function handler(req, res) {
       case "takeCat":       out = await change(images, "take a cat", (m) => M.adminTakeCat(m, body.num)); break;
       case "settings":      out = await change(images, "settings", (m) => M.adminSetSettings(m, body.values)); break;
       case "resetSettings": out = await change(images, "reset settings", (m) => M.adminResetSettings(m)); break;
+      case "seasonEnd":     out = await change(images, "season end", (m) => M.adminSetSeasonEnd(m, body.endsAt)); break;
       case "pause":         out = await change(images, body.paused ? "pause market" : "resume market", (m) => M.adminSetPaused(m, body.paused === true)); break;
       case "resetPlayer":   out = await change(images, "reset a player", (m) => M.adminResetPlayer(m, body.userId)); break;
       case "spawn":
